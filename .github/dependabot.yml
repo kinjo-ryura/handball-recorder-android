@@ -6,8 +6,7 @@
 # SHA と末尾コメントのバージョンを両方書き換える。
 #
 # public リポなので無償。頻度は週次（開発は個人 1 人で、日次だと PR が溜まって
-# 読まれなくなる）。**PR は自動 merge しない** — main は ruleset `protect-main` で
-# PR + `check` green 必須にしてあり、依存の更新も人が中身を見て merge する。
+# 読まれなくなる）。
 version: 2
 updates:
   - package-ecosystem: github-actions
