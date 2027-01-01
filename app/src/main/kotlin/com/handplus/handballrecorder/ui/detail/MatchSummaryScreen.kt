@@ -77,13 +77,45 @@ fun MatchSummaryScreen(
 }
 
 /** 状態だけを受け取る本体。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MatchSummaryScreen(
     state: MatchDetailUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    MatchSummaryFrame(onBack) {
+        when (state) {
+            // 詳細と ViewModel を共有しているので、**詳細が読み込み中のうちに開かれうる**
+            // （右上のボタンは読み込みの完了を待たない。iOS も同じ）。
+            is MatchDetailUiState.Loading -> Column(
+                modifier = Modifier.fillMaxSize().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            ) {
+                CircularProgressIndicator()
+                Text("試合を読み込んでいます…", style = MaterialTheme.typography.bodyMedium)
+            }
+
+            is MatchDetailUiState.Error -> Column(
+                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = FeedErrorLabel.message(state.failure, FeedSubject.MATCH),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = onRetry) { Text("再試行") }
+            }
+
+            is MatchDetailUiState.Ready -> MatchSummaryContentList(content = state.content)
+        }
+    }
+}
+
+/** サマリの枠。自分の試合（`OwnMatchScreen`）と共有する。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MatchSummaryFrame(onBack: () -> Unit, content: @Composable () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -94,38 +126,12 @@ fun MatchSummaryScreen(
             )
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            when (state) {
-                // 詳細と ViewModel を共有しているので、**詳細が読み込み中のうちに開かれうる**
-                // （右上のボタンは読み込みの完了を待たない。iOS も同じ）。
-                is MatchDetailUiState.Loading -> Column(
-                    modifier = Modifier.fillMaxSize().padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                ) {
-                    CircularProgressIndicator()
-                    Text("試合を読み込んでいます…", style = MaterialTheme.typography.bodyMedium)
-                }
-
-                is MatchDetailUiState.Error -> Column(
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        text = FeedErrorLabel.message(state.failure, FeedSubject.MATCH),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Button(onClick = onRetry) { Text("再試行") }
-                }
-
-                is MatchDetailUiState.Ready -> MatchSummaryContentList(content = state.content)
-            }
-        }
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) { content() }
     }
 }
 
 @Composable
-private fun MatchSummaryContentList(content: MatchDetailContent) {
+internal fun MatchSummaryContentList(content: MatchDetailContent) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         // 1. スコア。
         item { SummaryScoreHeader(content) }

@@ -23,11 +23,13 @@
              一緒に捨てられる（= 動画が頭に戻る）。全画面は入るときに向きを横へ固定する
              ので、宣言が無いと入った瞬間に再生成が走って全画面そのものが成立しない。
              Compose は新しい Configuration を composition へ流すので、回転しても
-             レイアウトとダークテーマの追随は変わらない。 -->
+             レイアウトとダークテーマの追随は変わらない。
+             adjustResize は Android 10 以前のため。無いとキーボードの高さが届かない。 -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

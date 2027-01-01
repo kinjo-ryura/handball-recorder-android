@@ -238,6 +238,22 @@ class TimelineGroupingTest {
 
     // ── フィクスチャ ──
 
+    @Test
+    fun `同じ前後半が 2 つのグループに分かれても、行のキーは重ならない`() {
+        val half = UUID.randomUUID()
+        val (first, lost, second) = List(3) { play(match = it * 60.0) }
+        val rows = listOf(
+            TimelineGroup(half, "前半", listOf(first)),
+            TimelineGroup(null, null, listOf(lost)),
+            TimelineGroup(half, "前半", listOf(second)),
+        ).rows()
+        assertEquals(
+            listOf(null, first, lost, null, second),
+            rows.map { (it as? TimelineListRow.Fact)?.resolved },
+        )
+        assertEquals(rows.size, rows.map { it.key }.toSet().size)
+    }
+
     private fun phase(id: FactId, kind: PhaseKind) = Phase(
         `factId` = id,
         `kind` = kind,

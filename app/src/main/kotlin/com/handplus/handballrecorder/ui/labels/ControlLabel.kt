@@ -23,7 +23,13 @@ object ControlLabel {
      * それを見出しにし、無ければ「中断」に落とす（iOS と同じ）。
      */
     fun stoppage(payload: StoppagePayload): String = when (payload.kind) {
+        StoppageKind.TIMEOUT -> kindName(payload.kind)
+        StoppageKind.PAUSE -> payload.note?.takeIf { it.isNotBlank() } ?: kindName(payload.kind)
+    }
+
+    /** 種別の名前（記録するボタンにも使う）。 */
+    fun kindName(kind: StoppageKind): String = when (kind) {
         StoppageKind.TIMEOUT -> "タイムアウト"
-        StoppageKind.PAUSE -> payload.note?.takeIf { it.isNotBlank() } ?: "中断"
+        StoppageKind.PAUSE -> "中断"
     }
 }
