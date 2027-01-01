@@ -1,0 +1,20 @@
+{
+  "app": "handball-recorder-android",
+  "about": "画面の一覧。id は ScreenCatalogTest が撮る画像の名前（screen-<id>.png）。site のある項目は、画面を出す書き方（composable・AlertDialog・ModalBottomSheet・DropdownMenu など）をファイル × 種類ごとに数えた 1 か所。撮れない画面は unshot に理由を書く。screenPaths の下の変更は、どれも画面の変更と見なす",
+  "sources": ["app/src/main/kotlin"],
+  "screenPaths": ["app/src/main/kotlin/com/handplus/handballrecorder/ui", "app/src/main/res", "app/src/main/assets", "app/src/main/AndroidManifest.xml"],
+  "screens": [
+    {"id": "match-list", "title": "一覧（試合）", "area": "一覧", "kind": "push", "site": "app/src/main/kotlin/com/handplus/handballrecorder/MainActivity.kt", "from": []},
+    {"id": "match-list-loading", "title": "一覧（読み込み中）", "area": "一覧", "kind": "state", "from": ["match-list"]},
+    {"id": "match-list-error", "title": "一覧（取得できない）", "area": "一覧", "kind": "state", "from": ["match-list"]},
+    {"id": "match-list-empty", "title": "一覧（該当する試合が無い）", "area": "一覧", "kind": "state", "from": ["match-list"]},
+    {"id": "highlight-list", "title": "一覧（ハイライト）", "area": "一覧", "kind": "state", "from": ["match-list"]},
+    {"id": "app-menu", "title": "右上のメニュー", "area": "一覧", "kind": "popover", "site": "app/src/main/kotlin/com/handplus/handballrecorder/ui/list/MatchListScreen.kt", "from": ["match-list"]},
+    {"id": "match-detail", "title": "試合の詳細", "area": "試合", "kind": "push", "site": "app/src/main/kotlin/com/handplus/handballrecorder/MainActivity.kt", "from": ["match-list"]},
+    {"id": "match-detail-error", "title": "試合の詳細（取得できない）", "area": "試合", "kind": "state", "from": ["match-detail"]},
+    {"id": "match-summary", "title": "サマリ", "area": "試合", "kind": "push", "site": "app/src/main/kotlin/com/handplus/handballrecorder/MainActivity.kt", "from": ["match-detail"]},
+    {"id": "highlight-detail", "title": "ハイライトの詳細", "area": "ハイライト", "kind": "state", "from": ["highlight-list"]},
+    {"id": "video-error", "title": "動画の枠（再生できない）", "area": "試合", "kind": "state", "from": ["match-detail", "highlight-detail"], "unshot": "YouTube のプレーヤーが返すエラーで出るので、通信しないテストでは作れない"},
+    {"id": "video-fullscreen", "title": "動画（全画面）", "area": "試合", "kind": "state", "from": ["match-detail", "highlight-detail"], "unshot": "YouTube のプレーヤーが渡す画面をそのまま載せるので、端末でしか出ない"}
+  ]
+}

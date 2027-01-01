@@ -25,7 +25,9 @@ python3 scripts/check-readme-versions.py --root . README.md
 ./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug --console=plain
 ```
 
-- 単体テストは JVM の上で回り、端末もエミュレータも要らない。見ているのは純関数へ切り出した部分だけで、
-  画面・`WebView`・YouTube の再生は通らない
-- 画面を変えたら、debug の APK を端末かエミュレータに入れて動かす
+- 単体テストは JVM の上で回り、端末もエミュレータも要らない。見ているのは純関数へ切り出した部分と、画面が描けるか（見た目の良し悪しは見ない）で、
+  `WebView`・YouTube の再生は通らない
+- 画面を変えるなら、変える**前**に `./gradlew :app:testDebugUnitTest --tests '*ScreenCatalogTest' -PscreenCatalog=before --console=plain`、
+  **後**に `-PscreenCatalog=after` で回す。全画面のスクショが `app/build/screen-catalog/<before か after>/` に出る
+- 動画と全画面は写らない。変えたら、debug の APK を端末かエミュレータに入れて動かす
 - release は R8 を通る。ビルドが通っても reflection 経由の壊れは動かすまで分からない（README「リリースを出すとき」）
