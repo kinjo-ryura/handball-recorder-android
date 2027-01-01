@@ -124,13 +124,7 @@ fun CreateMatchScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        if (isSameTeam) {
-                            Text(
-                                text = SAME_TEAM.userMessage(LocalContext.current).body,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
+                        if (isSameTeam) SameTeamError()
                         if (items.size < 2) CreateTeamGuide(onCreate = { isCreatingTeam = true })
                         YouTubeUrlField(
                             url = url,
@@ -156,6 +150,15 @@ fun CreateMatchScreen(
     }
 }
 
+@Composable
+internal fun SameTeamError() {
+    Text(
+        text = SAME_TEAM.userMessage(LocalContext.current).body,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+    )
+}
+
 private val SAME_TEAM = DomainValidationIssue.Match(MatchValidationError.SameTeamOnBothSides)
 
 /** チームが 2 つ揃うまで出す。 */
@@ -172,13 +175,19 @@ private fun CreateTeamGuide(onCreate: () -> Unit) {
 }
 
 @Composable
-private fun TeamRow(label: String, teams: List<TeamListItem>, selectedId: TeamId?, onSelect: (TeamId) -> Unit) {
+internal fun TeamRow(
+    label: String,
+    teams: List<TeamListItem>,
+    selectedId: TeamId?,
+    onSelect: (TeamId) -> Unit,
+    enabled: Boolean = true,
+) {
     var isOpen by remember { mutableStateOf(false) }
     val selected = teams.find { it.team.id == selectedId }
     Box {
         ListItem(
             onClick = { isOpen = true },
-            enabled = teams.isNotEmpty(),
+            enabled = enabled && teams.isNotEmpty(),
             overlineContent = { Text(label) },
         ) { Text(selected?.team?.name ?: if (teams.isEmpty()) "チームがありません" else "選ぶ") }
         DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
@@ -199,7 +208,7 @@ private fun TeamRow(label: String, teams: List<TeamListItem>, selectedId: TeamId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateRow(date: LocalDate, onSelect: (LocalDate) -> Unit) {
+internal fun DateRow(date: LocalDate, onSelect: (LocalDate) -> Unit) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     ListItem(
         onClick = { isOpen = true },

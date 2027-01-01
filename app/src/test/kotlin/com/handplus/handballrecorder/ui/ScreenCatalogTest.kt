@@ -10,13 +10,19 @@ import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import com.handplus.handballrecorder.data.FeedResult
 import com.handplus.handballrecorder.ui.common.Stored
@@ -41,12 +47,17 @@ import com.handplus.handballrecorder.ui.list.MatchListScreen
 import com.handplus.handballrecorder.ui.list.MatchListUiState
 import com.handplus.handballrecorder.ui.list.OwnMatchItem
 import com.handplus.handballrecorder.ui.match.CreateMatchScreen
+import com.handplus.handballrecorder.ui.match.EditMatchScreen
 import com.handplus.handballrecorder.ui.match.FakeMatchRecorder
 import com.handplus.handballrecorder.ui.match.OwnMatchContent
-import com.handplus.handballrecorder.ui.match.ProgressItem
 import com.handplus.handballrecorder.ui.match.OwnMatchScreen
 import com.handplus.handballrecorder.ui.match.VideoMoment
 import com.handplus.handballrecorder.ui.match.liveMatch
+import com.handplus.handballrecorder.ui.match.resolvedAt
+import com.handplus.handballrecorder.ui.match.timeout
+import com.handplus.handballrecorder.ui.match.phaseStart
+import com.handplus.handballrecorder.ui.match.videoAnchor
+import com.handplus.handballrecorder.ui.match.videoMatch
 import com.handplus.handballrecorder.ui.playback.ClipProgression
 import com.handplus.handballrecorder.ui.playback.rememberClipPlaybackController
 import com.handplus.handballrecorder.ui.team.TeamDetail
@@ -56,14 +67,8 @@ import com.handplus.handballrecorder.ui.team.TeamListScreen
 import com.handplus.handballrecorder.ui.theme.HandballRecorderTheme
 import com.handplus.handballrecorder.ui.video.YouTubePlayerController
 import com.handplus.handballrecorder.ui.video.rememberYouTubePlayerController
-import io.github.kinjoryura.handballtoolkit.ControlFact
 import io.github.kinjoryura.handballtoolkit.CoreWriteException
-import io.github.kinjoryura.handballtoolkit.FactAnchor
 import io.github.kinjoryura.handballtoolkit.LiveMatchProjection
-import io.github.kinjoryura.handballtoolkit.Match
-import io.github.kinjoryura.handballtoolkit.MatchClock
-import io.github.kinjoryura.handballtoolkit.MatchConfiguration
-import io.github.kinjoryura.handballtoolkit.MatchFact
 import io.github.kinjoryura.handballtoolkit.MatchFactPayload
 import io.github.kinjoryura.handballtoolkit.MatchTimerState
 import io.github.kinjoryura.handballtoolkit.Phase
@@ -73,18 +78,13 @@ import io.github.kinjoryura.handballtoolkit.PlayEventKind
 import io.github.kinjoryura.handballtoolkit.PlayFact
 import io.github.kinjoryura.handballtoolkit.Player
 import io.github.kinjoryura.handballtoolkit.PlayerStatLine
-import io.github.kinjoryura.handballtoolkit.ResolvedFact
-import io.github.kinjoryura.handballtoolkit.RosterSelection
 import io.github.kinjoryura.handballtoolkit.SampleHighlightSummaryV2
 import io.github.kinjoryura.handballtoolkit.SampleMatchSummaryV2
 import io.github.kinjoryura.handballtoolkit.ScoreProgressionPhaseSpan
 import io.github.kinjoryura.handballtoolkit.ScoreProgressionPoint
 import io.github.kinjoryura.handballtoolkit.ScoreProgressionProjection
-import io.github.kinjoryura.handballtoolkit.StoppageKind
-import io.github.kinjoryura.handballtoolkit.StoppagePayload
 import io.github.kinjoryura.handballtoolkit.Team
 import io.github.kinjoryura.handballtoolkit.TeamSummaryLine
-import io.github.kinjoryura.handballtoolkit.VideoClock
 import io.github.kinjoryura.handballtoolkit.VideoProvider
 import io.github.kinjoryura.handballtoolkit.VideoSource
 import org.junit.Rule
@@ -159,15 +159,49 @@ class ScreenCatalogTest {
 
     @Test
     fun ownMatchDetail() {
-        showOwnMatch(OwnMatchContent(EMPTY_MATCH, emptyList(), emptyList()), liveMatch(MatchTimerState.BEFORE_MATCH))
+        showOwnMatch(OwnMatchContent(OWN_MATCH, EMPTY_MATCH, emptyList(), emptyList()), liveMatch(MatchTimerState.BEFORE_MATCH))
         shoot("own-match-empty")
-        compose.onNodeWithText("削除").performClick()
+    }
+
+    @Test
+    fun ownMatchEdit() {
+        showOwnMatch(RECORDED_MATCH, liveMatch(MatchTimerState.PLAYING, 1, 3130.0))
+        compose.onNodeWithText("編集").performClick()
+        shoot("own-match-edit")
+        compose.onNodeWithText("https://www.youtube.com", substring = true).performTextReplacement("https://youtu.be/yyyyyyyyyyy")
+        compose.onNodeWithText("保存").performClick()
+        shoot("own-match-change-video")
+        compose.onAllNodesWithText("キャンセル").onLast().performClick()
+        compose.onNodeWithText("この試合を削除").performScrollTo().performClick()
         shoot("own-match-delete")
     }
 
     @Test
+    fun ownMatchEditRecords() {
+        showOwnMatch(RECORDED_MATCH, liveMatch(MatchTimerState.PLAYING, 1, 3130.0))
+        compose.onAllNodesWithText("得点").onFirst().performClick()
+        shoot("own-match-record-selected")
+        compose.onNodeWithText("削除").performClick()
+        shoot("own-match-record-delete")
+        compose.onNodeWithText("キャンセル").performClick()
+        compose.onNode(hasText("編集") and hasAnyAncestor(hasScrollAction())).performClick()
+        shoot("own-match-record-edit")
+        compose.onNodeWithText("メモ").performClick()
+        shoot("own-match-record-edit@メモに変える")
+        compose.onNodeWithText("キャンセル").performClick()
+
+        compose.onNodeWithContentDescription("進行を開く", substring = true).performClick()
+        compose.onAllNodesWithText("編集").onFirst().performClick()
+        shoot("own-match-phase-edit")
+        compose.onNodeWithText("キャンセル").performClick()
+        compose.onAllNodesWithText("編集")[1].performClick()
+        compose.onNodeWithText("中断").performClick()
+        shoot("own-match-stoppage-edit")
+    }
+
+    @Test
     fun ownMatchRecording() {
-        showOwnMatch(OwnMatchContent(MATCH.copy(videoSource = VIDEO), PHASES, PROGRESS), liveMatch(MatchTimerState.PLAYING, 1, 3130.0))
+        showOwnMatch(RECORDED_MATCH, liveMatch(MatchTimerState.PLAYING, 1, 3130.0))
         shoot("own-match-detail")
         compose.onNodeWithText("サマリ").performClick()
         shoot("own-match-summary")
@@ -203,8 +237,8 @@ class ScreenCatalogTest {
             recorder = FakeMatchRecorder(),
             onRetry = {},
             onBack = {},
-            onDelete = {},
             player = rememberYouTubePlayerController(),
+            editMatch = { match, onClose -> EditMatchScreen(match, Stored.Ready(TEAMS), {}, {}, {}, onClose) },
         )
     }
 
@@ -481,16 +515,12 @@ class ScreenCatalogTest {
                     teamId = player?.teamId,
                     playerId = player?.id,
                     title = title,
-                    anchor = FactAnchor.MatchClock(MatchClock(seconds)),
+                    anchor = videoAnchor(seconds + 60),
                 ),
             ),
         )
 
-        fun resolved(n: Long, seconds: Double, payload: MatchFactPayload) = ResolvedFact(
-            fact = MatchFact(id(n), DATE, payload),
-            resolvedMatchClock = MatchClock(seconds),
-            resolvedVideoClock = VideoClock(seconds + 60),
-        )
+        fun resolved(n: Long, seconds: Double, payload: MatchFactPayload) = resolvedAt(id(n), seconds, seconds + 60, payload)
 
         val MATCH = MatchDetailContent(
             title = "A高校 vs B高校",
@@ -509,15 +539,7 @@ class ScreenCatalogTest {
                         play(202, 130.0, PlayEventKind.SHOT_MISSED, PLAYERS[2]),
                         play(203, 300.0, PlayEventKind.YELLOW_CARD, PLAYERS[3]),
                         play(204, 620.0, PlayEventKind.GOAL, PLAYERS[3]),
-                        resolved(
-                            205,
-                            900.0,
-                            MatchFactPayload.Control(
-                                ControlFact.Stoppage(
-                                    StoppagePayload(StoppageKind.TIMEOUT, FactAnchor.MatchClock(MatchClock(900.0))),
-                                ),
-                            ),
-                        ),
+                        timeout(id(205), 900.0, 960.0),
                     ),
                 ),
                 TimelineGroup(
@@ -562,10 +584,12 @@ class ScreenCatalogTest {
             Phase(id(102), PhaseKind.REGULAR, 1800.0, 3600.0, 1860.0, 3660.0),
         )
 
-        val PROGRESS = listOf(
-            ProgressItem(id(101), "前半", 0.0, 60.0),
-            ProgressItem(id(205), "タイムアウト", 900.0, 960.0),
-            ProgressItem(id(102), "後半", 1800.0, 1860.0),
+        val OWN_MATCH = videoMatch(id(500), HOME, AWAY, DATE)
+        val RECORDED_MATCH = OwnMatchContent(
+            OWN_MATCH,
+            MATCH.copy(videoSource = VIDEO),
+            PHASES,
+            facts = (PHASES.map(::phaseStart) + MATCH.timeline.flatMap { it.facts }).sortedBy { it.resolvedMatchClock?.elapsedSeconds },
         )
 
         /** 作ったばかりの試合。 */
@@ -574,16 +598,7 @@ class ScreenCatalogTest {
         val OWN_MATCHES = listOf(ownMatch(501, "A高校", "B高校", 28, 25), ownMatch(502, "A高校", "とても長い名前のハンドボールクラブ", 0, 0))
 
         fun ownMatch(n: Long, home: String, away: String, homeScore: Long, awayScore: Long) = OwnMatchItem(
-            match = Match(
-                id = id(n),
-                title = null,
-                date = DATE,
-                homeTeamId = HOME,
-                awayTeamId = AWAY,
-                configuration = MatchConfiguration.Video(VIDEO),
-                rosterSelection = RosterSelection(emptyList(), emptyList()),
-                isHomeOnLeft = true,
-            ),
+            match = videoMatch(id(n), HOME, AWAY, DATE),
             homeTeamName = home,
             awayTeamName = away,
             homeScore = homeScore,

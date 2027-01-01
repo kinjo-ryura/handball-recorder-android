@@ -143,23 +143,37 @@ class YouTubePlayerController(
      * `PlaybackOffsets.seekTarget` を通っている前提で、ここでは補正しない。
      */
     fun seek(seconds: Double) {
-        val literal = JsLiterals.number(seconds) ?: return
         runOnMain {
             if (isDestroyed) return@runOnMain
             when {
                 _state.value.readiness is PlayerReadiness.Error -> Unit
-                _state.value.readiness.isLoaded -> {
-                    evaluate("player.seekTo($literal, true)")
-                    evaluate("player.playVideo()")
-                    // シーク完了も「再生ヘッドの着地」とみなす（iOS #98 案 2）。
-                    // cued 中に seekTo した後どの PlayerState が来るかは環境依存なので、
-                    // stateChange 経由の positioned 化に頼らず明示的に前進させる。
-                    _state.update { YouTubePlayerReducer.advanced(it, PlayerReadiness.Positioned) }
-                }
-
+                _state.value.readiness.isLoaded -> moveTo(seconds, thenCall = "playVideo")
                 else -> pendingSeekSeconds = seconds
             }
         }
+    }
+
+    /**
+     * 指定位置のコマを、止めて見せる。
+     *
+     * 一度も再生していない動画（cued）では何もしない。そこからの `seekTo` は再生を始めるので、着く前に止まると、
+     * 頭のコマのまま位置が取れたことになる。
+     */
+    fun showFrame(seconds: Double) {
+        runOnMain {
+            if (isDestroyed || !_state.value.readiness.allowsPositionReads) return@runOnMain
+            moveTo(seconds, thenCall = "pauseVideo")
+        }
+    }
+
+    private fun moveTo(seconds: Double, thenCall: String) {
+        val literal = JsLiterals.number(seconds) ?: return
+        evaluate("player.seekTo($literal, true)")
+        evaluate("player.$thenCall()")
+        // シーク完了も「再生ヘッドの着地」とみなす（iOS #98 案 2）。
+        // cued 中に seekTo した後どの PlayerState が来るかは環境依存なので、
+        // stateChange 経由の positioned 化に頼らず明示的に前進させる。
+        _state.update { YouTubePlayerReducer.advanced(it, PlayerReadiness.Positioned) }
     }
 
     /**

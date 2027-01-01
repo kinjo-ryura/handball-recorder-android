@@ -22,6 +22,14 @@ object ClockFormat {
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
 
+    /** 動画の位置。YouTube のプレーヤーの表示と同じ形（`2:34`・`1:02:34`）にして、見比べられるようにする。 */
+    fun video(seconds: Double): String {
+        val total = max(0.0, floor(seconds)).toLong()
+        val hours = total / 3600
+        return if (hours > 0) String.format(Locale.US, "%d:%02d:%02d", hours, total / 60 % 60, total % 60)
+        else String.format(Locale.US, "%d:%02d", total / 60, total % 60)
+    }
+
     /** 試合の時刻が導けない記録（null）は `--:--`。**動画の時刻で埋めない**（同じ書式で紛れて、読み違える）。 */
     fun mmssOrUnknown(seconds: Double?): String = seconds?.let(::mmss) ?: "--:--"
 }

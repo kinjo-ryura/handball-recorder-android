@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
@@ -63,8 +65,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.handplus.handballrecorder.ui.common.DeleteButton
-import com.handplus.handballrecorder.ui.common.Deletion
-import com.handplus.handballrecorder.ui.common.DeletionDialog
 import com.handplus.handballrecorder.ui.common.Stored
 import com.handplus.handballrecorder.ui.common.StoredContent
 import com.handplus.handballrecorder.ui.common.rememberWriteState
@@ -116,8 +116,11 @@ fun OwnMatchScreen(
         recorder = viewModel,
         onRetry = viewModel.detail::retry,
         onBack = onBack,
-        onDelete = viewModel::deleteMatch,
         player = player,
+        editMatch = { content, onClose ->
+            val teams by viewModel.teams.flow.collectAsStateWithLifecycle()
+            EditMatchScreen(content, teams, viewModel.teams::retry, viewModel::updateMatch, viewModel::deleteMatch, onClose)
+        },
     )
 }
 
@@ -136,6 +139,8 @@ private sealed interface RecordingPanel {
     data class AddPlayer(override val parent: PickPlayer) : RecordingPanel
 
     data class Note(val moment: VideoMoment) : RecordingPanel
+
+    data class EditFact(val factId: FactId, override val parent: Progress?) : RecordingPanel
 }
 
 /**
@@ -153,6 +158,7 @@ private val PanelSaver = listSaver<RecordingPanel?, Any>(
             is RecordingPanel.PickPlayer -> listOf("pick", panel.moment.seconds, panel.moment.isPlaying, panel.kind.ordinal)
             is RecordingPanel.AddPlayer ->
                 listOf("add", panel.parent.moment.seconds, panel.parent.moment.isPlaying, panel.parent.kind.ordinal)
+            is RecordingPanel.EditFact -> listOf("edit", panel.factId, panel.parent != null)
         }
     },
     restore = { saved ->
@@ -164,6 +170,7 @@ private val PanelSaver = listSaver<RecordingPanel?, Any>(
             "note" -> RecordingPanel.Note(moment())
             "pick" -> pickPlayer()
             "add" -> RecordingPanel.AddPlayer(pickPlayer())
+            "edit" -> RecordingPanel.EditFact(saved[1] as FactId, RecordingPanel.Progress.takeIf { saved[2] as Boolean })
             else -> null
         }
     },
@@ -174,6 +181,7 @@ private val PanelSaver = listSaver<RecordingPanel?, Any>(
  *
  * @param live 再生位置から見た試合の状態。動画の位置が取れていなければ null
  * @param readMoment いまの動画の位置を読む。取れなければ null
+ * @param editMatch 試合の情報を直す画面（[EditMatchScreen]）。渡される関数で閉じる
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -184,14 +192,15 @@ fun OwnMatchScreen(
     recorder: MatchRecorder,
     onRetry: () -> Unit,
     onBack: () -> Unit,
-    onDelete: suspend () -> Unit,
     player: YouTubePlayerController,
+    editMatch: @Composable (content: OwnMatchContent, onClose: () -> Unit) -> Unit,
 ) {
-    var isDeleting by rememberSaveable { mutableStateOf(false) }
+    var isEditingMatch by rememberSaveable { mutableStateOf(false) }
     var isSummaryOpen by rememberSaveable { mutableStateOf(false) }
     var resumesAfterSummary by remember { mutableStateOf(false) }
     var panel by rememberSaveable(stateSaver = PanelSaver) { mutableStateOf(null) }
     val saved = rememberSaveableStateHolder()
+    val video = remember(player, readMoment) { VideoControls(readMoment, player::seek, player::showFrame) }
     val content = (state as? Stored.Ready)?.value
     if (state is Stored.Ready && content == null) LaunchedEffect(Unit) { onBack() }
 
@@ -206,6 +215,10 @@ fun OwnMatchScreen(
         }
         BackHandler(onBack = close)
         MatchSummaryFrame(onBack = close) { MatchSummaryContentList(content.detail) }
+        return
+    }
+    if (content != null && isEditingMatch) {
+        editMatch(content) { isEditingMatch = false }
         return
     }
 
@@ -231,7 +244,12 @@ fun OwnMatchScreen(
                                 },
                             ) { Text("サマリ") }
                             // メニューにまとめない。開くと、すぐ下の YouTube の枠に重なる（規約で枠は覆えない）。
-                            DeleteButton(enabled = true) { isDeleting = true }
+                            TextButton(
+                                onClick = {
+                                    player.pause()
+                                    isEditingMatch = true
+                                },
+                            ) { Text("編集") }
                         }
                     },
                 )
@@ -241,24 +259,12 @@ fun OwnMatchScreen(
                 StoredContent(state, onRetry) { ready ->
                     if (ready != null) {
                         VideoBesideContent(video = { MatchVideo(ready.detail, player) }) {
-                            RecordingArea(ready, live, panel, { panel = it }, readMoment, recorder, player::seek)
+                            RecordingArea(ready, live, panel, { panel = it }, video, recorder)
                         }
                     }
                 }
             }
         }
-    }
-
-    if (content != null && isDeleting) {
-        DeletionDialog(
-            Deletion(
-                title = "試合を削除しますか？",
-                message = "「${content.detail.title}」を削除します。この試合の記録は元に戻せません。",
-                delete = onDelete,
-            ),
-            onDeleted = { isDeleting = false },
-            onCancel = { isDeleting = false },
-        )
     }
 }
 
@@ -269,36 +275,45 @@ private fun ColumnScope.RecordingArea(
     live: LiveMatchProjection?,
     panel: RecordingPanel?,
     onPanelChange: (RecordingPanel?) -> Unit,
-    readMoment: suspend () -> VideoMoment?,
+    video: VideoControls,
     recorder: MatchRecorder,
-    onSeek: (Double) -> Unit,
 ) {
-    val detail = content.detail
     val listState = rememberLazyListState()
-    var attackingTeamId by rememberSaveable { mutableStateOf(detail.homeTeamId) }
-    var isMomentMissing by remember { mutableStateOf(false) }
-    var justRecorded by remember { mutableStateOf<FactId?>(null) }
-    val capture = rememberWriteState()
+    // ID では持たない。試合の編集でチームが替わると、もう居ないチームを指したままになる。
+    var isHomeAttacking by rememberSaveable { mutableStateOf(true) }
+    val attackingTeam = if (isHomeAttacking) content.home else content.away
+    val scoreBar = @Composable { ScoreBar(content, attackingTeam.id, onSelect = { isHomeAttacking = it == content.home.id }) }
+    var justSaved by remember { mutableStateOf<FactId?>(null) }
+    var selectedFactId by rememberSaveable { mutableStateOf<FactId?>(null) }
+    val capturing = rememberWriteState()
+    val capture = rememberMomentCapture(video, capturing)
 
     val close = { onPanelChange(panel?.parent) }
     when (panel) {
         null -> {
-            ScoreBar(content, attackingTeamId, onSelect = { attackingTeamId = it })
+            scoreBar()
             HorizontalDivider()
-            OwnTimeline(detail, live.canRecordPlay, listState, onSeek, justRecorded, onShown = { justRecorded = null })
+            OwnTimeline(
+                detail = content.detail,
+                canRecord = live.canRecordPlay,
+                listState = listState,
+                onSeek = video.playFrom,
+                selectedId = selectedFactId,
+                onSelect = { selectedFactId = it },
+                onEdit = { onPanelChange(RecordingPanel.EditFact(it, parent = null)) },
+                onDelete = recorder::deleteFact,
+                justSaved = justSaved,
+                onShown = { justSaved = null },
+            )
             HorizontalDivider()
             RecordButtons(
-                enabled = live.canRecordPlay && !capture.isRunning,
-                message = if (isMomentMissing) MOMENT_MISSING else recordingBlockedReason(live, content.phases),
+                enabled = live.canRecordPlay && !capturing.isRunning,
+                message = if (capture.isMissing) MOMENT_MISSING else recordingBlockedReason(live, content.phases),
                 onPress = { kind ->
                     // 位置は押した瞬間に読む。選んでいる間も動画は流れ続ける。
-                    var moment: VideoMoment? = null
-                    capture.run({ moment = readMoment() }) {
-                        isMomentMissing = moment == null
-                        moment?.let {
-                            val isNote = kind == PlayEventKind.FREE_NOTE
-                            onPanelChange(if (isNote) RecordingPanel.Note(it) else RecordingPanel.PickPlayer(kind, it))
-                        }
+                    capture.run {
+                        val isNote = kind == PlayEventKind.FREE_NOTE
+                        onPanelChange(if (isNote) RecordingPanel.Note(it) else RecordingPanel.PickPlayer(kind, it))
                     }
                 },
             )
@@ -306,33 +321,33 @@ private fun ColumnScope.RecordingArea(
 
         is RecordingPanel.PickPlayer -> {
             // チームを間違えて押しても、取り消さずにここで直せる。
-            ScoreBar(content, attackingTeamId, onSelect = { attackingTeamId = it })
+            scoreBar()
             HorizontalDivider()
             PickPlayerPanel(
                 kind = panel.kind,
-                players = content.team(attackingTeamId).players,
-                onPick = { justRecorded = recorder.recordPlay(Play(panel.kind, it.teamId, it.id), panel.moment) },
+                players = attackingTeam.players,
+                onPick = { justSaved = recorder.recordPlay(Play(panel.kind, it.teamId, it.id), panel.moment) },
                 onAddPlayer = { onPanelChange(RecordingPanel.AddPlayer(panel)) },
                 onClose = close,
             )
         }
 
-        is RecordingPanel.AddPlayer -> AddPlayerPanel(attackingTeamId, recorder::savePlayer, onClose = close)
+        is RecordingPanel.AddPlayer -> AddPlayerPanel(attackingTeam.id, recorder::savePlayer, onClose = close)
 
         is RecordingPanel.Note -> NotePanel(
             teams = content.teamsLeftToRight,
-            attackingTeamId = attackingTeamId,
-            onRecord = { justRecorded = recorder.recordPlay(it, panel.moment) },
+            attackingTeamId = attackingTeam.id,
+            onRecord = { justSaved = recorder.recordPlay(it, panel.moment) },
             onClose = close,
         )
 
         RecordingPanel.Progress -> ProgressPanel(
             content = content,
             live = live,
-            readMoment = readMoment,
+            video = video,
             recorder = recorder,
             onPause = { onPanelChange(RecordingPanel.Pause(it)) },
-            onSeek = onSeek,
+            onEdit = { onPanelChange(RecordingPanel.EditFact(it, parent = RecordingPanel.Progress)) },
             onClose = close,
         )
 
@@ -341,6 +356,25 @@ private fun ColumnScope.RecordingArea(
             onDone = { onPanelChange(null) },
             onClose = close,
         )
+
+        is RecordingPanel.EditFact -> {
+            val fact = content.facts.find { it.fact.id == panel.factId }?.fact
+            if (fact == null) {
+                LaunchedEffect(Unit) { close() }
+            } else {
+                EditFactPanel(
+                    fact = fact,
+                    phaseName = content.progress.find { it.resolved.fact.id == fact.id }?.label.orEmpty(),
+                    teams = content.teamsLeftToRight,
+                    video = video,
+                    onSave = {
+                        recorder.updateFact(it)
+                        justSaved = it.id
+                    },
+                    onClose = close,
+                )
+            }
+        }
     }
 }
 
@@ -428,11 +462,16 @@ private fun ColumnScope.OwnTimeline(
     canRecord: Boolean,
     listState: LazyListState,
     onSeek: (Double) -> Unit,
-    justRecorded: FactId?,
+    selectedId: FactId?,
+    onSelect: (FactId) -> Unit,
+    onEdit: (FactId) -> Unit,
+    onDelete: suspend (FactId) -> Unit,
+    justSaved: FactId?,
     onShown: () -> Unit,
 ) {
-    // 記録した行が画面の外に入ると、記録できたのか分からない。
-    val index = justRecorded?.let { id ->
+    var deleting by remember { mutableStateOf<FactId?>(null) }
+    // 記録した・直した行が画面の外に入ると、保存できたのか分からない。
+    val index = justSaved?.let { id ->
         detail.timeline.rows().indexOfFirst { it is TimelineListRow.Fact && it.resolved.fact.id == id }.takeIf { it >= 0 }
     }
     LaunchedEffect(index) {
@@ -445,7 +484,27 @@ private fun ColumnScope.OwnTimeline(
         if (detail.timeline.isEmpty()) {
             item { EmptyNote(if (canRecord) "まだ記録がありません。下のボタンで記録できます。" else "まだ記録がありません。") }
         }
-        timelineItems(detail, onSeek)
+        timelineItems(detail, onSeek, onSelect) { id ->
+            if (id == selectedId) RowActions(onEdit = { onEdit(id) }, onDelete = { deleting = id })
+        }
+    }
+    deleting?.let { id ->
+        FactDeletionDialog("記録を削除しますか？", { onDelete(id) }, onClose = { deleting = null })
+    }
+}
+
+/** 押した行の下に出す。メニューにしないのは、YouTube の枠に重なりうるため（規約）。 */
+@Composable
+private fun RowActions(onEdit: () -> Unit, onDelete: () -> Unit) {
+    // 一覧の下の端の行だと、見えない所に出る。
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(requester) { requester.bringIntoView() }
+    Row(
+        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        TextButton(onClick = onEdit) { Text("編集") }
+        DeleteButton(enabled = true, onClick = onDelete)
     }
 }
 

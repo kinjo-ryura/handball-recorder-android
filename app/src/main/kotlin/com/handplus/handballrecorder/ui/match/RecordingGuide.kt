@@ -29,24 +29,24 @@ fun recordingBlockedReason(live: LiveMatchProjection?, phases: List<Phase>, isIn
         MatchTimerState.BETWEEN_PHASES ->
             "前後半の間（ハーフタイムなど）は記録できません。再生位置を前後半の中へ移してください"
         MatchTimerState.ENDED ->
-            "記録した前後半がすべて終わった後です。再生位置を前後半の中へ移すか、$start"
+            "記録した前後半がすべて終わった後です。$start。まだ続いているなら、「進行」の「編集」で終わりを後ろへ直せます"
         MatchTimerState.TIMEOUT -> "タイムアウト区間の中では記録できません。再生位置を区間の外へ移してください"
         MatchTimerState.PAUSED -> "中断区間の中では記録できません。再生位置を区間の外へ移してください"
         MatchTimerState.PLAYING -> null
     }
 }
 
-/** 「進行」の一番上のボタンがすること。[regularIndex] は 0 始まり。 */
-data class PhaseStep(val isStart: Boolean, val regularIndex: Int) {
-    val title: String get() = if (isStart) PhaseLabel.startTitle(regularIndex) else PhaseLabel.endTitle(regularIndex)
+/** 「進行」の一番上のボタンがすること。 */
+data class PhaseStep(val isStart: Boolean, val phaseName: String) {
+    val title: String get() = if (isStart) "${phaseName}を始める" else "${phaseName}を終える"
 }
 
 /** 前後半の外なら次を始め、中なら**再生位置を含むもの**を終える（後半を始めた後に前半へ戻って押せば、前半が終わる）。 */
 fun phaseStep(live: LiveMatchProjection?, phases: List<Phase>): PhaseStep {
-    live?.currentPhaseIndex?.let { return PhaseStep(isStart = false, it) }
+    live?.currentPhaseKind?.let { return PhaseStep(isStart = false, PhaseLabel.name(it, live.currentPhaseIndex ?: 0)) }
     // 消した前半を入れ直すときなど、後ろに前後半があっても、一番手前に足すものは前半になる。
     val isBeforeAll = live?.timerState == MatchTimerState.BEFORE_MATCH
-    return PhaseStep(isStart = true, if (isBeforeAll) 0 else regularCount(phases))
+    return PhaseStep(isStart = true, PhaseLabel.regularName(if (isBeforeAll) 0 else regularCount(phases)))
 }
 
 /**

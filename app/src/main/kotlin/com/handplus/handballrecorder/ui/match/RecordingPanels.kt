@@ -3,26 +3,19 @@ package com.handplus.handballrecorder.ui.match
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +31,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.handplus.handballrecorder.ui.common.DeleteButton
 import com.handplus.handballrecorder.ui.common.Deletion
 import com.handplus.handballrecorder.ui.common.DeletionDialog
@@ -49,7 +41,6 @@ import com.handplus.handballrecorder.ui.common.rememberWriteState
 import com.handplus.handballrecorder.ui.labels.ClockFormat
 import com.handplus.handballrecorder.ui.labels.ControlLabel
 import com.handplus.handballrecorder.ui.labels.label
-import com.handplus.handballrecorder.ui.labels.nameBesideJersey
 import com.handplus.handballrecorder.ui.playback.PlaybackOffsets
 import com.handplus.handballrecorder.ui.team.PlayerFields
 import com.handplus.handballrecorder.ui.team.playerOrNull
@@ -57,7 +48,6 @@ import io.github.kinjoryura.handballtoolkit.FactId
 import io.github.kinjoryura.handballtoolkit.LiveMatchProjection
 import io.github.kinjoryura.handballtoolkit.PlayEventKind
 import io.github.kinjoryura.handballtoolkit.Player
-import io.github.kinjoryura.handballtoolkit.PlayerId
 import io.github.kinjoryura.handballtoolkit.StoppageKind
 import io.github.kinjoryura.handballtoolkit.TeamId
 
@@ -70,7 +60,7 @@ import io.github.kinjoryura.handballtoolkit.TeamId
  * [write] が走っている間は閉じない（閉じると、失敗の理由を出す場所が無くなる）。
  */
 @Composable
-private fun Panel(
+internal fun Panel(
     title: String,
     write: WriteState,
     onClose: () -> Unit,
@@ -96,18 +86,18 @@ private fun Panel(
         action()
     }
     HorizontalDivider()
+    WriteError(write, Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp))
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        WriteError(write)
         content()
     }
 }
 
 /** 見出しの右の、決めるボタン。[value] が揃うまで（null の間）押せない。 */
 @Composable
-private fun <T : Any> SubmitButton(label: String, write: WriteState, value: T?, onSubmit: suspend (T) -> Unit, onDone: () -> Unit) {
+internal fun <T : Any> SubmitButton(label: String, write: WriteState, value: T?, onSubmit: suspend (T) -> Unit, onDone: () -> Unit) {
     TextButton(
         onClick = { if (value != null) write.run({ onSubmit(value) }, onDone) },
         enabled = value != null && !write.isRunning,
@@ -158,7 +148,6 @@ internal fun AddPlayerPanel(teamId: TeamId, onSave: suspend (Player) -> Unit, on
 }
 
 /** メモとカード。 */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NotePanel(
     teams: List<RecordingTeam>,
@@ -166,83 +155,21 @@ internal fun NotePanel(
     onRecord: suspend (Play) -> Unit,
     onClose: () -> Unit,
 ) {
-    var kindIndex by rememberSaveable { mutableStateOf(0) }
-    val kind = NOTE_KINDS[kindIndex]
-    var title by rememberSaveable { mutableStateOf("") }
-    var note by rememberSaveable { mutableStateOf("") }
-    // メモのチームは任意。カードは、攻めていたチームから始める。
-    var teamId by rememberSaveable { mutableStateOf<TeamId?>(null) }
-    var playerId by rememberSaveable { mutableStateOf<PlayerId?>(null) }
+    var input by rememberSaveable(stateSaver = PlaySaver) { mutableStateOf(Play(NOTE_KINDS.first(), null, null)) }
     val write = rememberWriteState()
-
-    val isNote = kind == PlayEventKind.FREE_NOTE
-    val play = if (isNote) {
-        Play(kind, teamId, playerId, title.trim().ifEmpty { null }, note.trim().ifEmpty { null })
-            .takeIf { it.title != null || it.note != null }
-    } else {
-        playerId?.let { Play(kind, teamId, it) }
-    }
-
     Panel(
-        title = "${kind.label}を記録",
+        title = "${input.kind.label}を記録",
         write = write,
         onClose = onClose,
-        action = { SubmitButton("記録", write, play, onRecord, onDone = onClose) },
+        action = { SubmitButton("記録", write, input.completed(), onRecord, onDone = onClose) },
     ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NOTE_KINDS.forEachIndexed { index, item ->
-                FilterChip(
-                    selected = item == kind,
-                    onClick = {
-                        if (isNote != (item == PlayEventKind.FREE_NOTE)) {
-                            teamId = if (isNote) attackingTeamId else null
-                            playerId = null
-                        }
-                        kindIndex = index
-                    },
-                    label = { Text(item.label) },
-                )
-            }
+        ChoiceChips(NOTE_KINDS, input.kind, { it.label }) { kind ->
+            val next = input.copy(kind = kind)
+            // メモのチームは任意。カードは、攻めていたチームから始める。
+            input = if (next.isNote == input.isNote) next
+            else next.copy(teamId = attackingTeamId.takeIf { !next.isNote }, playerId = null)
         }
-        if (play == null) Hint(if (isNote) "タイトルかメモのどちらかを書くと記録できます" else "選手を選ぶと記録できます")
-        if (isNote) {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("タイトル（例: 守備陣の連携が良い）") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("メモ") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text("関連するチームと選手（任意）", style = MaterialTheme.typography.labelLarge)
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            teams.forEach { team ->
-                FilterChip(
-                    selected = team.id == teamId,
-                    onClick = {
-                        val next = team.id.takeIf { !isNote || it != teamId }
-                        if (next != teamId) playerId = null
-                        teamId = next
-                    },
-                    label = { Text(team.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-            }
-        }
-        val players = teams.find { it.id == teamId }?.players
-        when {
-            players == null -> Unit
-            players.isEmpty() -> Hint("このチームには選手がいません。チームのタブで選手を登録すると選べます。")
-            else -> PlayerGrid(players, playerId, enabled = !write.isRunning) { player ->
-                // メモの選手は任意なので、もう一度押すと外れる。
-                playerId = player.id.takeIf { !isNote || it != playerId }
-            }
-        }
+        PlayFields(input, { input = it }, teams, submitLabel = "記録", enabled = !write.isRunning)
     }
 }
 
@@ -254,32 +181,19 @@ private val NOTE_KINDS =
 internal fun ProgressPanel(
     content: OwnMatchContent,
     live: LiveMatchProjection?,
-    readMoment: suspend () -> VideoMoment?,
+    video: VideoControls,
     recorder: MatchRecorder,
     onPause: (Double) -> Unit,
-    onSeek: (Double) -> Unit,
+    onEdit: (FactId) -> Unit,
     onClose: () -> Unit,
 ) {
     val write = rememberWriteState()
     var deleting by remember { mutableStateOf<FactId?>(null) }
-    var isMomentMissing by remember { mutableStateOf(false) }
+    val capture = rememberMomentCapture(video, write)
     val step = phaseStep(live, content.phases)
 
-    // 位置は押した瞬間に読む。読めなければ、閉じずに知らせる。
-    fun act(record: suspend (Double) -> Unit, then: (Double) -> Unit = { onClose() }) {
-        var seconds: Double? = null
-        write.run(
-            write = {
-                seconds = readMoment()?.seconds
-                seconds?.let { record(it) }
-            },
-            onDone = {
-                isMomentMissing = seconds == null
-                seconds?.let(then)
-            },
-        )
-    }
-    val onStep = { act({ if (step.isStart) recorder.startPhase(it) else recorder.endPhase(it) }) }
+    fun record(save: suspend (Double) -> Unit) = capture.run(record = { save(it.seconds) }, then = { onClose() })
+    val onStep = { record { if (step.isStart) recorder.startPhase(it) else recorder.endPhase(it) } }
     val canStep = live != null && !write.isRunning
     Panel(title = "進行", write = write, onClose = onClose, closeLabel = "閉じる") {
         if (step.isStart) {
@@ -290,45 +204,43 @@ internal fun ProgressPanel(
         if (live?.availableActions?.canStartTimeout == true) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
-                    onClick = { act({ recorder.recordStoppage(StoppageKind.TIMEOUT, it) }) },
+                    onClick = { record { recorder.recordStoppage(StoppageKind.TIMEOUT, it) } },
                     modifier = Modifier.weight(1f),
                     enabled = !write.isRunning,
                 ) { Text(ControlLabel.kindName(StoppageKind.TIMEOUT)) }
                 OutlinedButton(
-                    onClick = { act({}, then = onPause) },
+                    onClick = { capture.run { onPause(it.seconds) } },
                     modifier = Modifier.weight(1f),
                     enabled = !write.isRunning,
                 ) { Text(ControlLabel.kindName(StoppageKind.PAUSE)) }
             }
         }
-        val message = if (isMomentMissing) MOMENT_MISSING else recordingBlockedReason(live, content.phases, isInProgressPanel = true)
+        val message = if (capture.isMissing) MOMENT_MISSING else recordingBlockedReason(live, content.phases, isInProgressPanel = true)
         if (message != null) Hint(message)
         HorizontalDivider()
         if (content.progress.isEmpty()) Hint("前後半の開始・タイムアウト・中断を記録すると、ここに表示されます。")
         content.progress.forEach { item ->
+            val id = item.resolved.fact.id
             ProgressRow(
                 item,
-                onSeek = item.videoSeconds?.let { seconds -> { onSeek(PlaybackOffsets.seekTarget(seconds)) } },
-                onDelete = { deleting = item.factId },
+                onSeek = item.resolved.resolvedVideoClock?.let { { video.playFrom(PlaybackOffsets.seekTarget(it.elapsedSeconds)) } },
+                onEdit = { onEdit(id) },
+                onDelete = { deleting = id },
             )
         }
     }
 
     deleting?.let { id ->
-        DeletionDialog(
-            Deletion(
-                title = "この進行イベントを削除しますか？",
-                message = "この記録を削除します。元に戻せません。",
-                delete = { recorder.deleteFact(id) },
-            ),
-            onDeleted = { deleting = null },
-            onCancel = { deleting = null },
-        )
+        FactDeletionDialog("この進行イベントを削除しますか？", { recorder.deleteFact(id) }, onClose = { deleting = null })
     }
 }
 
 @Composable
-private fun ProgressRow(item: ProgressItem, onSeek: (() -> Unit)?, onDelete: () -> Unit) {
+internal fun FactDeletionDialog(title: String, delete: suspend () -> Unit, onClose: () -> Unit) =
+    DeletionDialog(Deletion(title, "この記録を削除します。元に戻せません。", delete), onCancel = onClose)
+
+@Composable
+private fun ProgressRow(item: ProgressItem, onSeek: (() -> Unit)?, onEdit: () -> Unit, onDelete: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -336,11 +248,12 @@ private fun ProgressRow(item: ProgressItem, onSeek: (() -> Unit)?, onDelete: () 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = ClockFormat.mmssOrUnknown(item.matchSeconds),
+            text = ClockFormat.mmssOrUnknown(item.resolved.resolvedMatchClock?.elapsedSeconds),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(end = 12.dp),
         )
         Text(item.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = onEdit) { Text("編集") }
         DeleteButton(enabled = true, onClick = onDelete)
     }
 }
@@ -356,61 +269,19 @@ internal fun PausePanel(onRecord: suspend (String) -> Unit, onDone: () -> Unit, 
         onClose = onClose,
         action = { SubmitButton("記録", write, note.trim().ifEmpty { null }, onRecord, onDone) },
     ) {
-        OutlinedTextField(
-            value = note,
-            onValueChange = { note = it },
-            label = { Text("理由（例: 怪我 / 床の清掃 / 審判の協議）") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-/** 背番号と名前の格子。 */
-@Composable
-private fun PlayerGrid(players: List<Player>, selectedId: PlayerId?, enabled: Boolean, onPick: (Player) -> Unit) {
-    BoxWithConstraints {
-        val columns = (maxWidth / 88.dp).toInt().coerceAtLeast(1)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            players.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { player ->
-                        PlayerCell(player, player.id == selectedId, enabled, Modifier.weight(1f)) { onPick(player) }
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
+        PauseReasonField(note, { note = it })
     }
 }
 
 @Composable
-private fun PlayerCell(player: Player, isSelected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        selected = isSelected,
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = if (isSelected) colors.primary else colors.surfaceVariant,
-    ) {
-        Column(
-            modifier = Modifier.heightIn(min = 64.dp).padding(horizontal = 4.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            player.jerseyNumber?.let { Text("#$it", style = MaterialTheme.typography.titleMedium) }
-            player.nameBesideJersey?.let {
-                Text(
-                    text = it,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp),
-                )
-            }
-        }
-    }
+internal fun PauseReasonField(reason: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = reason,
+        onValueChange = onChange,
+        label = { Text("理由（例: 怪我 / 床の清掃 / 審判の協議）") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

@@ -17,11 +17,13 @@ import com.handplus.handballrecorder.ui.labels.ControlLabel
 import com.handplus.handballrecorder.ui.labels.awayTeamOrUnknown
 import com.handplus.handballrecorder.ui.labels.homeTeamOrUnknown
 import com.handplus.handballrecorder.ui.labels.sortedByJerseyNumber
+import com.handplus.handballrecorder.ui.team.observeTeamItems
 import io.github.kinjoryura.handballtoolkit.CaptureClockKind
 import io.github.kinjoryura.handballtoolkit.ControlFact
 import io.github.kinjoryura.handballtoolkit.FactAnchor
 import io.github.kinjoryura.handballtoolkit.FactId
 import io.github.kinjoryura.handballtoolkit.LiveMatchProjection
+import io.github.kinjoryura.handballtoolkit.Match
 import io.github.kinjoryura.handballtoolkit.MatchFact
 import io.github.kinjoryura.handballtoolkit.MatchFactPayload
 import io.github.kinjoryura.handballtoolkit.MatchId
@@ -52,27 +54,33 @@ import java.util.UUID
 /** 記録する側から見たチーム。 */
 data class RecordingTeam(val id: TeamId, val name: String, val score: Long, val players: List<Player>)
 
-/** 「進行」の一覧の 1 行。秒は、導けないものが null。 */
-data class ProgressItem(val factId: FactId, val label: String, val matchSeconds: Double?, val videoSeconds: Double?)
+/** 「進行」の一覧の 1 行。 */
+data class ProgressItem(val resolved: ResolvedFact, val label: String)
 
 /**
  * 自分の試合の画面が描くもの。
  *
- * @param progress 前後半の開始・タイムアウト・中断。時系列
+ * @param facts 記録の全部。時系列
  */
-data class OwnMatchContent(val detail: MatchDetailContent, val phases: List<Phase>, val progress: List<ProgressItem>) {
+data class OwnMatchContent(
+    val match: Match,
+    val detail: MatchDetailContent,
+    val phases: List<Phase>,
+    val facts: List<ResolvedFact>,
+) {
     val home = team(detail.homeTeamId, detail.homeTeamName, detail.homeScore)
     val away = team(detail.awayTeamLine.teamId, detail.awayTeamName, detail.awayScore)
 
     val teamsLeftToRight = if (detail.isHomeOnLeft) listOf(home, away) else listOf(away, home)
 
-    fun team(id: TeamId) = if (id == away.id) away else home
+    /** 前後半の開始・タイムアウト・中断。 */
+    val progress = progressItems(facts, phases)
 
     private fun team(id: TeamId, name: String, score: Long) =
         RecordingTeam(id, name, score, detail.playersById.values.filter { it.teamId == id }.sortedByJerseyNumber())
 }
 
-/** 端末に保存した試合 1 つ。見るのと、動画に合わせて記録を足すのと。 */
+/** 端末に保存した試合 1 つ。見るのと、動画に合わせて記録を足す・直すのと。 */
 class OwnMatchViewModel(private val services: RecorderServices, private val matchId: MatchId) : ViewModel(), MatchRecorder {
 
     /** 開いている試合。持ち主はここで、差し替えたときと [onCleared] で閉じる。**main スレッドだけで触る**（閉じた後に読まないため）。 */
@@ -102,13 +110,16 @@ class OwnMatchViewModel(private val services: RecorderServices, private val matc
                     facts = facts.map { fact -> fact.toDomain() },
                 )
                 val phases = view.resolver.allPhases()
-                view to OwnMatchContent(buildContent(view), phases, progressItems(view.orderedFacts, phases))
+                view to OwnMatchContent(view.match, buildContent(view), phases, view.orderedFacts)
             }
         }.flowOn(Dispatchers.Default).map { opened ->
             replaceView(opened?.first)
             opened?.second
         },
     )
+
+    /** 試合の編集で選べるチーム。 */
+    val teams = StoredState(viewModelScope, services.queries.observeTeamItems())
 
     /** 動画の位置を知らせる（0.5 秒ごと）。取れていなければ null。 */
     fun onVideoSeconds(next: Double?) {
@@ -152,9 +163,13 @@ class OwnMatchViewModel(private val services: RecorderServices, private val matc
     override suspend fun recordStoppage(kind: StoppageKind, seconds: Double, note: String?) =
         append(buildStoppageFact(newStamp(), kind, videoAnchor(seconds), videoAnchor(provisionalStoppageEnd(seconds, phases())), note))
 
+    override suspend fun updateFact(fact: MatchFact) = services.matchWriter.updateFact(matchId, fact)
+
     override suspend fun deleteFact(id: FactId) = services.matchWriter.deleteFact(matchId, id)
 
     override suspend fun savePlayer(player: Player) = services.teamWriter.savePlayer(player)
+
+    suspend fun updateMatch(match: Match) = services.matchWriter.updateMatch(match)
 
     suspend fun deleteMatch() = services.matchWriter.deleteMatch(matchId)
 
@@ -181,18 +196,18 @@ private fun progressItems(orderedFacts: List<ResolvedFact>, phases: List<Phase>)
     val phaseLabels = TimelineGrouping.phaseLabels(phases)
     return orderedFacts.mapNotNull { resolved ->
         val control = (resolved.fact.payload as? MatchFactPayload.Control)?.v1 ?: return@mapNotNull null
-        ProgressItem(
-            factId = resolved.fact.id,
-            label = when (control) {
-                is ControlFact.PhaseStart -> phaseLabels[resolved.fact.id].orEmpty()
-                is ControlFact.Stoppage -> ControlLabel.stoppage(control.v1)
-            },
-            matchSeconds = resolved.resolvedMatchClock?.elapsedSeconds,
-            videoSeconds = resolved.resolvedVideoClock?.elapsedSeconds,
-        )
+        val label = when (control) {
+            is ControlFact.PhaseStart -> phaseLabels[resolved.fact.id].orEmpty()
+            is ControlFact.Stoppage -> ControlLabel.stoppage(control.v1)
+        }
+        ProgressItem(resolved, label)
     }
 }
 
-private fun videoAnchor(seconds: Double) = FactAnchor.VideoClock(VideoClock(seconds))
+internal fun videoAnchor(seconds: Double) = FactAnchor.VideoClock(VideoClock(seconds))
+
+/** 動画の位置だけを [seconds] にする。試合の時計も持つ記録では、そちらを残す。 */
+internal fun FactAnchor.movedTo(seconds: Double): FactAnchor =
+    if (this is FactAnchor.Both) copy(videoClock = VideoClock(seconds)) else videoAnchor(seconds)
 
 private fun newStamp() = NewFactStamp(UUID.randomUUID(), Instant.now())

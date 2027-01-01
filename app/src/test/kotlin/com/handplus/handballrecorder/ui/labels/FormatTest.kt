@@ -23,6 +23,13 @@ class FormatTest {
     }
 
     @Test
+    fun `動画の位置は、1 時間を超えたら時も出す`() {
+        assertEquals("2:34", ClockFormat.video(154.9))
+        assertEquals("59:59", ClockFormat.video(3599.0))
+        assertEquals("1:02:34", ClockFormat.video(3754.0))
+    }
+
+    @Test
     fun `mmss は負値を 0 に倒す`() {
         assertEquals("00:00", ClockFormat.mmss(-0.5))
         assertEquals("00:00", ClockFormat.mmss(-120.0))
