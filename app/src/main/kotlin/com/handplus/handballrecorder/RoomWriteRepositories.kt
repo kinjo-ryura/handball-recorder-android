@@ -17,7 +17,8 @@ import io.github.kinjoryura.handballtoolkit.Team
 import io.github.kinjoryura.handballtoolkit.TeamWriteRepository
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  シェル契約のすべて: 3 trait / 15 メソッド
+//  記録と取り込みに要るシェル契約: 3 trait / 15 メソッド
+//  （端末どうしの同期も使うなら、ほかに SyncWriteRepository を実装する）
 // ─────────────────────────────────────────────────────────────────────────────
 //
 //  コアが所有するもの（ここには書かない）:
