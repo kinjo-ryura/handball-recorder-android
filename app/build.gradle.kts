@@ -75,6 +75,11 @@ android {
         compose = true
     }
 
+    testOptions {
+        // 画面を JVM で描くテスト（ScreenCatalogTest）が、アプリのテーマと文言を読む。
+        unitTests.isIncludeAndroidResources = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -213,6 +218,25 @@ dependencies {
     // `factLog` の ORDER BY をコアと共有する fixture と突き合わせる（FactPersistenceOrderTest。
     // handball-project#405）。JVM には Android の SQLite が無いので sqlite-jdbc で同じ SQL を実行する。
     testImplementation("org.xerial:sqlite-jdbc:3.55.0.0")
+    // 画面のスクショを端末なしで撮る（ScreenCatalogTest）。
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test:monitor:1.8.0")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+}
+
+// ScreenCatalogTest が撮った画面の置き場。`-PscreenCatalog=before` のように名前を付けた分は、ほかの回が消さない。
+// 出力として宣言しないと、ビルドキャッシュが効いた回に画像が残らない。
+val screenCatalogDir = layout.buildDirectory.dir("screen-catalog/${providers.gradleProperty("screenCatalog").getOrElse("latest")}")
+tasks.withType<Test>().configureEach {
+    outputs.dir(screenCatalogDir)
+    val dir = screenCatalogDir.get().asFile
+    systemProperty("screenCatalogDir", dir.path)
+    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+    environment("ANDROID_LOG_TAGS", "*:e")
+    // 消した画面の画像を残さない。
+    doFirst { dir.deleteRecursively() }
+    // テストが落ちるとここへ来ない。この印が無い画像は、落ちたテストの画面が欠けている。
+    doLast { dir.resolve("complete").createNewFile() }
 }
 
 /**

@@ -64,6 +64,13 @@ jobs:
       # fork される前提なので、差し替えられた wrapper を黙って実行しないことに意味がある。
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
+      # 画面を撮るテスト（ScreenCatalogTest）が使う Android 本体の jar（約 250 MB）。Robolectric が Gradle を通さず
+      # ~/.m2 へ落とすので、上のアクションのキャッシュには入らない。
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+
       # コアは prebuilt .aar として handball-toolkit の Release から取る。
       # **Rust / NDK は要らない**（ADR 0006）。外部利用者とまったく同じ経路を通る。
       #
