@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
@@ -21,8 +23,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import com.handplus.handballrecorder.data.FeedResult
 import com.handplus.handballrecorder.ui.common.Stored
@@ -87,6 +91,7 @@ import io.github.kinjoryura.handballtoolkit.Team
 import io.github.kinjoryura.handballtoolkit.TeamSummaryLine
 import io.github.kinjoryura.handballtoolkit.VideoProvider
 import io.github.kinjoryura.handballtoolkit.VideoSource
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -287,6 +292,48 @@ class ScreenCatalogTest {
     fun matchDetailWithVideo() {
         show { MatchDetail(MatchDetailUiState.Ready(MATCH.copy(videoSource = VIDEO)), rememberYouTubePlayerController()) }
         shoot("match-detail@動画あり")
+    }
+
+    @Test
+    fun matchDetailSlightlyLargeText() {
+        showLongNames(fontScale = 1.15f)
+        assertRowsReadable()
+    }
+
+    @Test
+    fun matchDetailLargeText() {
+        showLongNames(fontScale = 1.5f)
+        shoot("match-detail@文字1.5倍")
+        assertRowsReadable()
+    }
+
+    @Test
+    fun matchDetailLargestText() {
+        showLongNames(fontScale = 2f)
+        shoot("match-detail@文字2倍")
+        assertRowsReadable()
+    }
+
+    private fun showLongNames(fontScale: Float) {
+        RuntimeEnvironment.setFontScale(fontScale)
+        show { MatchDetail(MatchDetailUiState.Ready(LONG_NAMES_MATCH)) }
+    }
+
+    /** どちらの側の行も、しるしは欠けず、名前は背番号と頭の 2 文字が読めること。 */
+    private fun assertRowsReadable() {
+        for (kind in listOf(PlayEventKind.YELLOW_CARD, PlayEventKind.SHOT_MISSED)) assertShown(kind.label, kind.label.length)
+        for (player in LONG_NAME_PLAYERS) assertShown(player.displayName, player.displayName.indexOf(player.name) + 2)
+    }
+
+    /** [text] が出る 2 行とも、頭の [atLeast] 文字が見えること。 */
+    private fun assertShown(text: String, atLeast: Int) {
+        val nodes = compose.onAllNodesWithText(text).assertCountEquals(2)
+        for (i in 0..1) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            nodes[i].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout -> assertTrue(getLayout(layouts)) }
+            val shown = layouts.single().getLineEnd(0, visibleEnd = true)
+            assertTrue("「$text」が頭の $shown 文字しか見えない", shown >= atLeast)
+        }
     }
 
     @Test
@@ -577,6 +624,25 @@ class ScreenCatalogTest {
                 totalSeconds = 3600.0,
                 maxAbsDiff = 1,
             ),
+        )
+
+        val LONG_NAME_PLAYERS = listOf(Player(id(15), HOME, "とても長い名前の選手五", 88), PLAYERS[3])
+
+        /** 幅を取るしるしと長い名前が、両方の側に並ぶ試合。 */
+        val LONG_NAMES_MATCH = MATCH.copy(
+            timeline = listOf(
+                TimelineGroup(
+                    id(101),
+                    PhaseLabel.regularName(0),
+                    listOf(
+                        play(211, 65.0, PlayEventKind.YELLOW_CARD, LONG_NAME_PLAYERS[0]),
+                        play(212, 125.0, PlayEventKind.YELLOW_CARD, LONG_NAME_PLAYERS[1]),
+                        play(213, 185.0, PlayEventKind.SHOT_MISSED, LONG_NAME_PLAYERS[0]),
+                        play(214, 245.0, PlayEventKind.SHOT_MISSED, LONG_NAME_PLAYERS[1]),
+                    ),
+                ),
+            ),
+            playersById = LONG_NAME_PLAYERS.associateBy { it.id },
         )
 
         val PHASES = listOf(

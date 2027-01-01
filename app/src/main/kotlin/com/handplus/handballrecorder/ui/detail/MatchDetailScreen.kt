@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -293,7 +294,8 @@ private fun PhaseHeader(label: String) {
  *
  * play fact は **3 カラム等幅**（`[ホーム側セル] [中央に時刻] [アウェイ側セル]`）。
  * 反対側は透明のプレースホルダで幅を確保するので、**片側にしか出ない行でも時刻が行の中央**に来る
- * （iOS `EventRowView` と同じ手法）。
+ * （iOS `EventRowView` と同じ手法）。端末の文字が標準より大きいと、しるしと名前が半分の幅に並びきらないので、
+ * 時刻を上の段に分けて、行の幅を全部使う。
  *
  * 時刻は**試合時計**。もう一方の時計へ fallback せず、解決できなければ `--:--` を出す
  * （動画時間の数字が同じ書式で紛れると誤読させる。iOS `EventRowView.formattedTime`）。
@@ -358,6 +360,17 @@ private fun PlayRow(
     modifier: Modifier,
 ) {
     val onLeft = TimelineGrouping.isOnLeft(play.teamId, content.homeTeamId, content.isHomeOnLeft)
+    if (LocalDensity.current.fontScale > 1f) {
+        Column(modifier = modifier, horizontalAlignment = if (onLeft) Alignment.Start else Alignment.End) {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            PlayCell(play = play, content = content, alignEnd = !onLeft)
+        }
+        return
+    }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (onLeft) PlayCell(play = play, content = content, alignEnd = false)
