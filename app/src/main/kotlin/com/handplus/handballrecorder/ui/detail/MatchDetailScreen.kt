@@ -136,20 +136,26 @@ fun MatchDetailScreen(
                     Button(onClick = onRetry) { Text("再試行") }
                 }
 
-                is MatchDetailUiState.Ready -> Column(modifier = Modifier.fillMaxSize()) {
-                    // 1. 動画枠。**動画を持たない試合では丸ごと出さない**（配信 46 件の大半）。
-                    //
-                    // **リストの中ではなく上に固定する。** `LazyColumn` の item にすると
-                    // スクロールで item ごと破棄され、同じ `WebView` を別の親へ付け直す形に
-                    // なる。加えて、下のほうの行をタップしても飛び先が画面外になる。
-                    val source = playableVideoSource(state.content.videoSource)
-                    if (source != null && player != null) {
-                        YouTubePlayerFrame(controller = player, videoSource = source)
-                    }
-                    MatchDetailContentList(content = state.content, onSeek = onSeek)
-                }
+                is MatchDetailUiState.Ready -> MatchDetailBody(state.content, onSeek, player)
             }
         }
+    }
+}
+
+/** 動画枠 / スコア / タイムライン。**自分の試合（`OwnMatchScreen`）と共有する**。 */
+@Composable
+internal fun MatchDetailBody(content: MatchDetailContent, onSeek: (Double) -> Unit, player: YouTubePlayerController?) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 1. 動画枠。**動画を持たない試合では丸ごと出さない**（配信 46 件の大半）。
+        //
+        // **リストの中ではなく上に固定する。** `LazyColumn` の item にすると
+        // スクロールで item ごと破棄され、同じ `WebView` を別の親へ付け直す形に
+        // なる。加えて、下のほうの行をタップしても飛び先が画面外になる。
+        val source = playableVideoSource(content.videoSource)
+        if (source != null && player != null) {
+            YouTubePlayerFrame(controller = player, videoSource = source)
+        }
+        MatchDetailContentList(content = content, onSeek = onSeek)
     }
 }
 

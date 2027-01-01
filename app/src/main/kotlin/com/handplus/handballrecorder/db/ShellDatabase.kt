@@ -14,6 +14,9 @@ abstract class ShellDatabase : RoomDatabase() {
     abstract fun dao(): ShellDao
 
     companion object {
+        /** バックアップの規則（`res/xml/`）にも同じ名前が要る。 */
+        const val NAME = "handball-shell.db"
+
         @Volatile
         private var instance: ShellDatabase? = null
 
@@ -22,7 +25,7 @@ abstract class ShellDatabase : RoomDatabase() {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     ShellDatabase::class.java,
-                    "handball-shell.db",
+                    NAME,
                 ).build().also { instance = it }
             }
     }

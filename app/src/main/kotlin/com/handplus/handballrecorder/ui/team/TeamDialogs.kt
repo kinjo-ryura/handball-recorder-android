@@ -11,10 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import com.handplus.handballrecorder.ui.common.Deletion
 import com.handplus.handballrecorder.ui.common.FormDialog
+import com.handplus.handballrecorder.ui.common.rememberFormId
 import io.github.kinjoryura.handballtoolkit.Player
 import io.github.kinjoryura.handballtoolkit.Team
 import io.github.kinjoryura.handballtoolkit.TeamId
-import java.util.UUID
 
 /** チームを作る・名前を変える。[team] が null なら作る側。 */
 @Composable
@@ -24,7 +24,7 @@ fun TeamDialog(
     onDismiss: () -> Unit,
     deletion: Deletion? = null,
 ) {
-    val id = rememberSaveable { team?.id ?: newId() }
+    val id = rememberFormId(team?.id)
     var name by rememberSaveable { mutableStateOf(team?.name.orEmpty()) }
     val trimmed = name.trim()
     FormDialog(
@@ -52,7 +52,7 @@ fun PlayerDialog(
     onDismiss: () -> Unit,
     deletion: Deletion? = null,
 ) {
-    val id = rememberSaveable { player?.id ?: newId() }
+    val id = rememberFormId(player?.id)
     var name by rememberSaveable { mutableStateOf(player?.name.orEmpty()) }
     var jersey by rememberSaveable { mutableStateOf(player?.jerseyNumber?.toString().orEmpty()) }
     val trimmed = name.trim()
@@ -78,12 +78,6 @@ fun PlayerDialog(
         )
     }
 }
-
-/**
- * 新しく作るものの ID。**ダイアログを開いた時点で決める。** 保存の途中で画面が作り直されて、もう一度「保存」が押されても、
- * 同じ 1 件への上書きになる（押すたびに決めると 2 件できる）。
- */
-private fun newId(): UUID = UUID.randomUUID()
 
 /** 背番号の欄に残す文字。数字のキーボードでも記号は打て、貼り付けもできるので、入った時点で落とす。 */
 internal fun jerseyDigits(input: String): String =

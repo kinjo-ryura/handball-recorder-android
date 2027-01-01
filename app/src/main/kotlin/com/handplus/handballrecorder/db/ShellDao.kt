@@ -78,10 +78,6 @@ interface ShellDao : StoredQueries {
     @Query("SELECT * FROM match WHERE id = :matchId")
     suspend fun findMatch(matchId: String): MatchRow?
 
-    /** seed 済みかの判定に使うだけ（サンプル都合）。 */
-    @Query("SELECT * FROM match ORDER BY dateEpochSecond LIMIT 1")
-    suspend fun firstMatch(): MatchRow?
-
     @Query("DELETE FROM match WHERE id = :matchId")
     suspend fun deleteMatch(matchId: String)
 

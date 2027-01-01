@@ -1,6 +1,7 @@
 package com.handplus.handballrecorder.ui.labels
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -18,8 +19,7 @@ import java.time.ZoneId
 object DateLabel {
 
     /** `2026年4月10日`。月・日はゼロ埋めしない（web デモの `formatDate` と同じ）。 */
-    fun ymd(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
-        val date = instant.atZone(zone).toLocalDate()
-        return "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
-    }
+    fun ymd(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String = ymd(instant.atZone(zone).toLocalDate())
+
+    fun ymd(date: LocalDate): String = "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
 }

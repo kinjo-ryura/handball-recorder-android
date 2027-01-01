@@ -4,6 +4,7 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Relation
 
 // Room の行表現。**列単位の手書きマッピング**にしているのは、コアのドメイン型（sum type を
 // 含む）をシェルがどう平坦化するかがシェル契約の一部であり、サンプルとしてそこが見えて
@@ -35,6 +36,19 @@ data class PlayerRow(
 
 /** チームと所属選手の人数（[StoredQueries.observeTeamsWithPlayerCount] の結果。テーブルではない）。 */
 data class TeamWithPlayerCount(@Embedded val team: TeamRow, val playerCount: Int)
+
+/** 試合と両チーム（テーブルではない）。 */
+data class MatchWithTeams(
+    @Embedded val match: MatchRow,
+    @Relation(parentColumn = "homeTeamId", entityColumn = "id") val homeTeam: TeamRow?,
+    @Relation(parentColumn = "awayTeamId", entityColumn = "id") val awayTeam: TeamRow?,
+)
+
+/** [facts] の順は決まっていない。順が要るなら [StoredQueries.observeFactLog] を使う。 */
+data class MatchWithFacts(
+    @Embedded val match: MatchWithTeams,
+    @Relation(parentColumn = "id", entityColumn = "matchId") val facts: List<FactRow>,
+)
 
 @Entity(tableName = "match")
 data class MatchRow(

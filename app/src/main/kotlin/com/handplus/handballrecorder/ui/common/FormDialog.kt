@@ -20,7 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.kinjoryura.handballtoolkit.userMessage
 
-/** [FormDialog] の「削除」。[title] と [message] で確かめてから [delete] を呼ぶ。 */
+/** 削除 1 つ分。[title] と [message] で確かめてから [delete] を呼ぶ。 */
 class Deletion(val title: String, val message: String, val delete: suspend () -> Unit)
 
 /**
@@ -53,13 +53,7 @@ fun FormDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 content()
-                write.error?.let { error ->
-                    Text(
-                        text = error.userMessage(LocalContext.current).body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                WriteError(write)
                 if (deletion != null) DeleteButton(enabled = !write.isRunning) { isConfirmingDeletion = true }
             }
         },
@@ -77,7 +71,7 @@ fun FormDialog(
 
 /** 削除の確認。断られたら（試合で使われているチームなど）、同じ窓に理由を出す。 */
 @Composable
-private fun DeletionDialog(deletion: Deletion, onDeleted: () -> Unit, onCancel: () -> Unit) {
+fun DeletionDialog(deletion: Deletion, onDeleted: () -> Unit, onCancel: () -> Unit) {
     val write = rememberWriteState()
     val error = write.error?.userMessage(LocalContext.current)
     AlertDialog(
@@ -97,8 +91,19 @@ private fun DeletionDialog(deletion: Deletion, onDeleted: () -> Unit, onCancel: 
     )
 }
 
+/** 保存を断られた理由。 */
 @Composable
-private fun DeleteButton(enabled: Boolean, onClick: () -> Unit) {
+fun WriteError(write: WriteState) {
+    val error = write.error ?: return
+    Text(
+        text = error.userMessage(LocalContext.current).body,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+    )
+}
+
+@Composable
+fun DeleteButton(enabled: Boolean, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
         enabled = enabled,

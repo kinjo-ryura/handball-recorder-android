@@ -4,11 +4,9 @@ import io.github.kinjoryura.handballtoolkit.Match
 import io.github.kinjoryura.handballtoolkit.Player
 import io.github.kinjoryura.handballtoolkit.PlayerId
 import io.github.kinjoryura.handballtoolkit.ResolvedFact
-import io.github.kinjoryura.handballtoolkit.SampleMatchConversionResult
 import io.github.kinjoryura.handballtoolkit.SegmentResolver
 import io.github.kinjoryura.handballtoolkit.SummaryProjection
 import io.github.kinjoryura.handballtoolkit.Team
-import io.github.kinjoryura.handballtoolkit.TeamId
 import io.github.kinjoryura.handballtoolkit.TimelineProjection
 import io.github.kinjoryura.handballtoolkit.VideoSource
 import io.github.kinjoryura.handballtoolkit.videoSource
@@ -20,14 +18,13 @@ import io.github.kinjoryura.handballtoolkit.videoSource
  * 同じものを [MatchViewBuilder] が組み立てる。
  *
  * **必ず [close] すること。** [timeline] の `resolver` は Rust 側にハンドルを持つ
- * `AutoCloseable` で、閉じないとネイティブのメモリが残る。ViewModel の `onCleared` で
- * 閉じる想定（保持する側が確実に閉じられるよう、このクラス自体を `AutoCloseable` にしてある）。
+ * `AutoCloseable` で、閉じないとネイティブのメモリが残る（保持する側が確実に閉じられるよう、
+ * このクラス自体を `AutoCloseable` にしてある）。
  */
 class MatchView internal constructor(
-    /** 取得に使った slug。表示には使わないが、ログとディープリンクの生成に要る。 */
-    val slug: String,
-    /** コアの変換結果（match / teams / players / facts）。 */
-    val conversion: SampleMatchConversionResult,
+    val match: Match,
+    val homeTeam: Team,
+    val awayTeam: Team,
     /** `buildTimeline` の結果。`resolver` の所有者はこの [MatchView]。 */
     val timeline: TimelineProjection,
     /** `buildSummaryWithTimeline` の結果（`phaseSummaries` が埋まっているほう）。 */
@@ -36,14 +33,7 @@ class MatchView internal constructor(
     val orderedFacts: List<ResolvedFact>,
     /** 選手 ID → 選手。画面が行ごとに線形探索しないための索引。 */
     val playersById: Map<PlayerId, Player>,
-    /** チーム ID → チーム（home / away の 2 件）。 */
-    val teamsById: Map<TeamId, Team>,
 ) : AutoCloseable {
-
-    val match: Match get() = conversion.match
-    val homeTeam: Team get() = conversion.homeTeam
-    val awayTeam: Team get() = conversion.awayTeam
-    val players: List<Player> get() = conversion.players
 
     /** 動画時刻 ⇔ 試合時刻の変換と phase 逆引き。**寿命はこの [MatchView] に従う。** */
     val resolver: SegmentResolver get() = timeline.resolver
@@ -55,10 +45,6 @@ class MatchView internal constructor(
      * `when (configuration)` を書き直さないこと。
      */
     val videoSource: VideoSource? get() = match.configuration.videoSource
-
-    fun player(id: PlayerId?): Player? = id?.let { playersById[it] }
-
-    fun team(id: TeamId?): Team? = id?.let { teamsById[it] }
 
     /**
      * `resolver` を含む projection のネイティブ資源を解放する。

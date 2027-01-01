@@ -16,6 +16,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,36 +41,51 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.handplus.handballrecorder.R
 import com.handplus.handballrecorder.Routes
 import com.handplus.handballrecorder.ui.common.EmptyGuide
 import com.handplus.handballrecorder.ui.common.LoadFailure
+import com.handplus.handballrecorder.ui.common.Stored
+import com.handplus.handballrecorder.ui.common.StoredContent
 import com.handplus.handballrecorder.ui.labels.DateLabel
 import com.handplus.handballrecorder.ui.labels.FeedErrorLabel
 import com.handplus.handballrecorder.ui.labels.FeedSubject
 import com.handplus.handballrecorder.ui.theme.HandballRecorderTheme
+import io.github.kinjoryura.handballtoolkit.MatchId
 import io.github.kinjoryura.handballtoolkit.SampleHighlightSummaryV2
 import io.github.kinjoryura.handballtoolkit.SampleMatchSummaryV2
+import io.github.kinjoryura.handballtoolkit.videoSource
 import java.time.Instant
 
 /**
- * 一覧画面。配信中のサンプル試合 / ハイライトをタブで出す。
+ * 一覧画面。自分の試合・配信の試合・ハイライトをタブで出す。
  *
  * 状態は [MatchListViewModel] が持ち、この Composable は**受け取って描くだけ**。
  */
 @Composable
 fun MatchListScreen(
     onOpen: (kind: String, slug: String) -> Unit,
+    onOpenOwn: (MatchId) -> Unit,
+    onCreate: () -> Unit,
     bottomBar: @Composable () -> Unit,
-    viewModel: MatchListViewModel = viewModel(),
+    viewModel: MatchListViewModel = viewModel(factory = MatchListViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val ownMatches by viewModel.ownMatches.flow.collectAsStateWithLifecycle()
     MatchListScreen(
         state = state,
+        ownMatches = ownMatches,
         onSelectTab = viewModel::selectTab,
         onSelectVideoFilter = viewModel::selectVideoFilter,
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onOpen = onOpen,
+        onOpenOwn = onOpenOwn,
+        onCreate = {
+            // 作った試合は「自分の試合」に入るので、戻ってきたときに見える所へ移しておく。
+            viewModel.selectTab(ListTab.OWN)
+            onCreate()
+        },
         bottomBar = bottomBar,
     )
 }
@@ -78,18 +95,26 @@ fun MatchListScreen(
 @Composable
 fun MatchListScreen(
     state: MatchListUiState,
+    ownMatches: Stored<List<OwnMatchItem>>,
     onSelectTab: (ListTab) -> Unit,
     onSelectVideoFilter: (VideoFilter) -> Unit,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onOpen: (kind: String, slug: String) -> Unit,
+    onOpenOwn: (MatchId) -> Unit,
+    onCreate: () -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("ハンド記録") },
-                actions = { AppMenu() },
+                actions = {
+                    IconButton(onClick = onCreate) {
+                        Icon(painterResource(R.drawable.ic_add), contentDescription = "試合を作成")
+                    }
+                    AppMenu()
+                },
             )
         },
         bottomBar = bottomBar,
@@ -105,27 +130,32 @@ fun MatchListScreen(
                 }
             }
 
-            // 絞りは試合タブだけ。ハイライトは全件動画つきなので出さない。
-            if (state.tab == ListTab.MATCH) {
-                VideoFilterRow(selected = state.videoFilter, onSelect = onSelectVideoFilter)
-            }
-
-            PullToRefreshBox(
-                isRefreshing = state.isRefreshing,
-                onRefresh = onRefresh,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                when (state.tab) {
-                    ListTab.MATCH -> MatchTabContent(state = state, onRetry = onRetry, onOpen = onOpen)
-                    ListTab.HIGHLIGHT -> HighlightTabContent(state = state, onRetry = onRetry, onOpen = onOpen)
+            when (state.tab) {
+                // 端末の中の試合は、変わればすぐ出るので、引っぱって更新は要らない。
+                ListTab.OWN -> StoredContent(ownMatches, onRetry) { items -> OwnMatchList(items, onOpenOwn) }
+                ListTab.MATCH -> {
+                    // 絞りは配信の試合だけ。ハイライトは全件動画つきなので出さない。
+                    VideoFilterRow(selected = state.videoFilter, onSelect = onSelectVideoFilter)
+                    RefreshableFeed(state.isRefreshing, onRefresh) {
+                        MatchTabContent(state = state, onRetry = onRetry, onOpen = onOpen)
+                    }
+                }
+                ListTab.HIGHLIGHT -> RefreshableFeed(state.isRefreshing, onRefresh) {
+                    HighlightTabContent(state = state, onRetry = onRetry, onOpen = onOpen)
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RefreshableFeed(isRefreshing: Boolean, onRefresh: () -> Unit, content: @Composable () -> Unit) {
+    PullToRefreshBox(isRefreshing, onRefresh, modifier = Modifier.fillMaxSize()) { content() }
+}
+
 /**
- * 右上の ⋮。いまは「OSS ライセンス」だけ（handball-project#654）。
+ * 右上のメニュー。いまは「OSS ライセンス」だけ（handball-project#654）。
  *
  * 設定画面を持たないので、アプリ全体に関わる入口はここに置く。ページは端末のブラウザで開く
  * （iOS 版の設定タブ →「オープンソースライセンス」が Safari で開くのと同じ）。
@@ -178,6 +208,27 @@ private fun VideoFilterRow(selected: VideoFilter, onSelect: (VideoFilter) -> Uni
 }
 
 @Composable
+private fun OwnMatchList(items: List<OwnMatchItem>, onOpen: (MatchId) -> Unit) {
+    if (items.isEmpty()) {
+        EmptyGuide("試合がありません。「チーム」でチームと選手を登録してから、右上の「＋」で試合を作成しましょう。")
+        return
+    }
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        items(items, key = { it.match.id.toString() }) { item ->
+            MatchRow(
+                date = item.match.date,
+                description = item.match.title,
+                hasVideo = item.match.configuration.videoSource != null,
+                name = "${item.homeTeamName} vs ${item.awayTeamName}",
+                score = "${item.homeScore} - ${item.awayScore}",
+                onClick = { onOpen(item.match.id) },
+            )
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
 private fun MatchTabContent(
     state: MatchListUiState,
     onRetry: () -> Unit,
@@ -200,8 +251,13 @@ private fun MatchTabContent(
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(items, key = { it.slug }) { summary ->
+                        // 本体の JSON は開くまで取りに行かない。
                         MatchRow(
-                            summary = summary,
+                            date = summary.date,
+                            description = summary.description,
+                            hasVideo = summary.hasVideo,
+                            name = summary.displayName,
+                            score = "${summary.homeScore} - ${summary.awayScore}",
                             onClick = { onOpen(Routes.KIND_MATCH, summary.slug) },
                         )
                         HorizontalDivider()
@@ -242,13 +298,16 @@ private fun HighlightTabContent(
     }
 }
 
-/**
- * 試合 1 件。上段に日付（+ 動画あり）、下段に名前とスコア。
- *
- * **表示は index summary だけで組む**（本体 JSON は開くまで取りに行かない）。
- */
+/** 試合 1 件。上段に日付（+ 動画あり）、下段に名前とスコア。 */
 @Composable
-private fun MatchRow(summary: SampleMatchSummaryV2, onClick: () -> Unit) {
+private fun MatchRow(
+    date: Instant,
+    description: String?,
+    hasVideo: Boolean,
+    name: String,
+    score: String,
+    onClick: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -262,11 +321,11 @@ private fun MatchRow(summary: SampleMatchSummaryV2, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = DateLabel.ymd(summary.date),
+                text = DateLabel.ymd(date),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            summary.description?.takeIf { it.isNotEmpty() }?.let { description ->
+            if (!description.isNullOrEmpty()) {
                 Text(
                     text = description,
                     style = MaterialTheme.typography.labelMedium,
@@ -276,7 +335,7 @@ private fun MatchRow(summary: SampleMatchSummaryV2, onClick: () -> Unit) {
                     modifier = Modifier.weight(1f, fill = false),
                 )
             }
-            if (summary.hasVideo) {
+            if (hasVideo) {
                 Text(
                     text = VIDEO_MARK,
                     style = MaterialTheme.typography.labelMedium,
@@ -290,14 +349,14 @@ private fun MatchRow(summary: SampleMatchSummaryV2, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = summary.displayName,
+                text = name,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "${summary.homeScore} - ${summary.awayScore}",
+                text = score,
                 style = MaterialTheme.typography.titleMedium,
             )
         }
@@ -397,6 +456,7 @@ private fun MatchListPreview() {
     HandballRecorderTheme {
         MatchListScreen(
             state = MatchListUiState(
+                tab = ListTab.MATCH,
                 matches = FeedUiState.Success(
                     listOf(
                         SampleMatchSummaryV2(
@@ -411,11 +471,14 @@ private fun MatchListPreview() {
                     ),
                 ),
             ),
+            ownMatches = Stored.Loading,
             onSelectTab = {},
             onSelectVideoFilter = {},
             onRetry = {},
             onRefresh = {},
             onOpen = { _, _ -> },
+            onOpenOwn = {},
+            onCreate = {},
             bottomBar = {},
         )
     }

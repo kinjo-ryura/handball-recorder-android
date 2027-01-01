@@ -2,10 +2,14 @@ package com.handplus.handballrecorder.domain
 
 import com.handplus.handballrecorder.data.FeedResult
 import com.handplus.handballrecorder.data.SampleFeed
+import io.github.kinjoryura.handballtoolkit.Match
 import io.github.kinjoryura.handballtoolkit.MatchConfiguration
+import io.github.kinjoryura.handballtoolkit.MatchFact
+import io.github.kinjoryura.handballtoolkit.Player
 import io.github.kinjoryura.handballtoolkit.SampleDtoException
 import io.github.kinjoryura.handballtoolkit.SampleMatchConfigurationDtoV2
 import io.github.kinjoryura.handballtoolkit.SampleMatchDtoV2
+import io.github.kinjoryura.handballtoolkit.Team
 import io.github.kinjoryura.handballtoolkit.VideoProvider
 import io.github.kinjoryura.handballtoolkit.VideoSource
 import io.github.kinjoryura.handballtoolkit.buildSummaryWithTimeline
@@ -18,9 +22,9 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
- * 配信 DTO から [MatchView] を組み立てる。
+ * [MatchView] を組み立てる。
  *
- * web デモの `buildMatchView` は wasm crate 固有で `.aar` には無いので、同じ 4 手を並べる:
+ * 配信 DTO からの経路は、web デモの `buildMatchView` は wasm crate 固有で `.aar` には無いので、同じ 4 手を並べる:
  *
  * ```
  * ids      = List(sampleMatchRequiredIdCount(dto)) { UUID.randomUUID() }
@@ -67,18 +71,33 @@ object MatchViewBuilder {
     ): MatchView {
         val ids = List(sampleMatchRequiredIdCount(dto)) { UUID.randomUUID() }
         val conversion = convertSampleMatch(slug, dto, configurationOverride, ids)
-        val timeline = buildTimeline(conversion.match, conversion.facts)
+        return build(conversion.match, conversion.homeTeam, conversion.awayTeam, conversion.players, conversion.facts)
+    }
+
+    /**
+     * 端末に保存した試合の経路。
+     *
+     * @param facts 永続化順（コアの入力契約）
+     */
+    fun build(
+        match: Match,
+        homeTeam: Team,
+        awayTeam: Team,
+        players: List<Player>,
+        facts: List<MatchFact>,
+    ): MatchView {
+        val timeline = buildTimeline(match, facts)
         return try {
             MatchView(
-                slug = slug,
-                conversion = conversion,
+                match = match,
+                homeTeam = homeTeam,
+                awayTeam = awayTeam,
                 timeline = timeline,
                 // **`buildSummary` ではなくこちら。** 前者は `phaseSummaries` が空のままで、
                 // 前後半別のスタッツが作れない。
-                summary = buildSummaryWithTimeline(conversion.match, timeline),
+                summary = buildSummaryWithTimeline(match, timeline),
                 orderedFacts = TimelineOrdering.sorted(timeline.resolvedFacts),
-                playersById = conversion.players.associateBy { it.id },
-                teamsById = listOf(conversion.homeTeam, conversion.awayTeam).associateBy { it.id },
+                playersById = players.associateBy { it.id },
             )
         } catch (t: Throwable) {
             // ここから先で投げると resolver の所有者が居なくなる（MatchView が出来ていない）。
