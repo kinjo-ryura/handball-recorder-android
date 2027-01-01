@@ -23,6 +23,25 @@ data class TimelineGroup(
     val facts: List<ResolvedFact>,
 )
 
+/** 一覧に並べる 1 行。見出しか記録。 */
+sealed interface TimelineListRow {
+    val key: String
+
+    data class Header(override val key: String, val label: String) : TimelineListRow
+
+    data class Fact(val resolved: ResolvedFact) : TimelineListRow {
+        override val key get() = "fact-${resolved.fact.id}"
+    }
+}
+
+/** グループ列 → 画面に並ぶ順の行。 */
+fun List<TimelineGroup>.rows(): List<TimelineListRow> = flatMapIndexed { index, group ->
+    // キーに index を混ぜる。同じ phase の中に時刻を解決できない fact が挟まるとグループが分かれ、
+    // phaseFactId だけでは重複しうる。
+    val header = group.label?.let { TimelineListRow.Header("phase-$index-${group.phaseFactId}", it) }
+    listOfNotNull(header) + group.facts.map(TimelineListRow::Fact)
+}
+
 /**
  * `orderedFacts` を phase ごとのグループへ畳む。**画面から切り出した純関数**。
  *

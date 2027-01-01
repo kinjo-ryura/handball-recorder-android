@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -142,20 +144,24 @@ fun MatchDetailScreen(
     }
 }
 
-/** 動画枠 / スコア / タイムライン。**自分の試合（`OwnMatchScreen`）と共有する**。 */
+/** 動画枠 / スコア / タイムライン。 */
 @Composable
-internal fun MatchDetailBody(content: MatchDetailContent, onSeek: (Double) -> Unit, player: YouTubePlayerController?) {
+private fun MatchDetailBody(content: MatchDetailContent, onSeek: (Double) -> Unit, player: YouTubePlayerController?) {
     Column(modifier = Modifier.fillMaxSize()) {
-        // 1. 動画枠。**動画を持たない試合では丸ごと出さない**（配信 46 件の大半）。
-        //
-        // **リストの中ではなく上に固定する。** `LazyColumn` の item にすると
+        // 1. 動画枠。**リストの中ではなく上に固定する。** `LazyColumn` の item にすると
         // スクロールで item ごと破棄され、同じ `WebView` を別の親へ付け直す形に
         // なる。加えて、下のほうの行をタップしても飛び先が画面外になる。
-        val source = playableVideoSource(content.videoSource)
-        if (source != null && player != null) {
-            YouTubePlayerFrame(controller = player, videoSource = source)
-        }
+        MatchVideo(content, player)
         MatchDetailContentList(content = content, onSeek = onSeek)
+    }
+}
+
+/** 動画枠。**動画を持たない試合では丸ごと出さない**（配信 46 件の大半）。自分の試合（`OwnMatchScreen`）と共有する。 */
+@Composable
+internal fun MatchVideo(content: MatchDetailContent, player: YouTubePlayerController?) {
+    val source = playableVideoSource(content.videoSource)
+    if (source != null && player != null) {
+        YouTubePlayerFrame(controller = player, videoSource = source)
     }
 }
 
@@ -179,22 +185,16 @@ private fun MatchDetailContentList(content: MatchDetailContent, onSeek: (Double)
         if (content.timeline.isEmpty()) {
             item { EmptyNote("記録なし") }
         }
-        content.timeline.forEachIndexed { groupIndex, group ->
-            group.label?.let { label ->
-                // **キーに index を混ぜる。** 同じ phase の中に時刻を解決できない fact が
-                // 挟まるとグループが分かれ、phaseFactId だけでは重複しうる。
-                item(key = "phase-$groupIndex-${group.phaseFactId}") { PhaseHeader(label) }
-            }
-            items(
-                count = group.facts.size,
-                key = { index -> "fact-${group.facts[index].fact.id}" },
-            ) { index ->
-                TimelineRow(
-                    resolved = group.facts[index],
-                    content = content,
-                    onSeek = onSeek,
-                )
-            }
+        timelineItems(content, onSeek)
+    }
+}
+
+/** タイムラインの行。自分の試合（`OwnMatchScreen`）と共有する。 */
+internal fun LazyListScope.timelineItems(content: MatchDetailContent, onSeek: (Double) -> Unit) {
+    items(content.timeline.rows(), key = { it.key }) { row ->
+        when (row) {
+            is TimelineListRow.Header -> PhaseHeader(row.label)
+            is TimelineListRow.Fact -> TimelineRow(resolved = row.resolved, content = content, onSeek = onSeek)
         }
     }
 }
@@ -322,7 +322,7 @@ private fun TimelineRow(resolved: ResolvedFact, content: MatchDetailContent, onS
 }
 
 private fun matchClockText(resolved: ResolvedFact): String =
-    resolved.resolvedMatchClock?.let { ClockFormat.mmss(it.elapsedSeconds) } ?: "--:--"
+    ClockFormat.mmssOrUnknown(resolved.resolvedMatchClock?.elapsedSeconds)
 
 @Composable
 private fun PlayRow(
@@ -354,15 +354,19 @@ private fun PlayRow(
  * それには `material-icons-*` を足すことになるので、依存を増やさずに同じ情報量を出せる
  * 文字にした（web デモのシーン一覧も種別ラベルのチップ）。**意図的な差分**。
  *
- * `freeNote` は選手名の下にタイトルも出す（誰のシーンかは種別によらず知りたい情報なので、
- * タイトルがあっても名前を落とさない。iOS / web デモと同じ）。
+ * `freeNote` は選手名の下にタイトル（無ければ本文の最初の行）も出す（誰のシーンかは種別によらず
+ * 知りたい情報なので、タイトルがあっても名前を落とさない。iOS / web デモと同じ）。
  */
 @Composable
 private fun PlayCell(play: PlayFact, content: MatchDetailContent, alignEnd: Boolean) {
-    val name = play.playerId
-        ?.let { content.playersById[it] }
-        ?.displayName
-        ?: ControlLabel.UNKNOWN_PLAYER
+    val headline = if (play.kind == PlayEventKind.FREE_NOTE) {
+        play.title?.takeIf { it.isNotBlank() } ?: play.note?.lineSequence()?.firstOrNull { it.isNotBlank() }
+    } else {
+        null
+    }
+    // 選手を付けないメモは誤りではないので、「不明」と出さない。
+    val name = play.playerId?.let { content.playersById[it] }?.displayName
+        ?: ControlLabel.UNKNOWN_PLAYER.takeIf { headline == null }
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -372,15 +376,17 @@ private fun PlayCell(play: PlayFact, content: MatchDetailContent, alignEnd: Bool
             modifier = Modifier.weight(1f, fill = false),
             horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
         ) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            play.title?.takeIf { it.isNotBlank() && play.kind == PlayEventKind.FREE_NOTE }?.let { title ->
+            if (name != null) {
                 Text(
-                    text = title,
+                    text = name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (headline != null) {
+                Text(
+                    text = headline,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

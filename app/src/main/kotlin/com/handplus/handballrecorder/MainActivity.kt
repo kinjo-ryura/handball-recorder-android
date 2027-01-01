@@ -3,6 +3,7 @@ package com.handplus.handballrecorder
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -36,6 +37,9 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Android 14 以前でも、システムバーとキーボードの分を Compose に渡す（15 からは既定）。無いと、キーボードが出たとき窓ごと
+        // ずれたり縮んだりして、`imePadding` が効かない。時計と電池の色も、明るい・暗いに合わせて替わる。
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             HandballRecorderTheme {

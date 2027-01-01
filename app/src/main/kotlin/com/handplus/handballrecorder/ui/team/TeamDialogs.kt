@@ -13,6 +13,7 @@ import com.handplus.handballrecorder.ui.common.Deletion
 import com.handplus.handballrecorder.ui.common.FormDialog
 import com.handplus.handballrecorder.ui.common.rememberFormId
 import io.github.kinjoryura.handballtoolkit.Player
+import io.github.kinjoryura.handballtoolkit.PlayerId
 import io.github.kinjoryura.handballtoolkit.Team
 import io.github.kinjoryura.handballtoolkit.TeamId
 
@@ -55,28 +56,36 @@ fun PlayerDialog(
     val id = rememberFormId(player?.id)
     var name by rememberSaveable { mutableStateOf(player?.name.orEmpty()) }
     var jersey by rememberSaveable { mutableStateOf(player?.jerseyNumber?.toString().orEmpty()) }
-    val trimmed = name.trim()
+    val edited = playerOrNull(id, teamId, name, jersey)
     FormDialog(
         title = if (player == null) "選手を登録" else "選手を編集",
-        canSave = trimmed.isNotEmpty(),
-        onSave = { onSave(Player(id, teamId, trimmed, jersey.toLongOrNull())) },
+        canSave = edited != null,
+        onSave = { if (edited != null) onSave(edited) },
         onDismiss = onDismiss,
         deletion = deletion,
-    ) {
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("選手名") },
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = jersey,
-            onValueChange = { jersey = jerseyDigits(it) },
-            label = { Text("背番号（任意）") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-    }
+    ) { PlayerFields(name, { name = it }, jersey, { jersey = it }) }
+}
+
+/** 入力から組んだ選手。名前が空なら null（保存できない）。 */
+fun playerOrNull(id: PlayerId, teamId: TeamId, name: String, jersey: String): Player? =
+    name.trim().ifEmpty { null }?.let { Player(id, teamId, it, jersey.toLongOrNull()) }
+
+/** 選手の入力欄。 */
+@Composable
+fun PlayerFields(name: String, onNameChange: (String) -> Unit, jersey: String, onJerseyChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = name,
+        onValueChange = onNameChange,
+        label = { Text("選手名") },
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = jersey,
+        onValueChange = { onJerseyChange(jerseyDigits(it)) },
+        label = { Text("背番号（任意）") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    )
 }
 
 /** 背番号の欄に残す文字。数字のキーボードでも記号は打て、貼り付けもできるので、入った時点で落とす。 */

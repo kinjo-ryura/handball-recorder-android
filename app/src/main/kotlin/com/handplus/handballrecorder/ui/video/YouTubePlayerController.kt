@@ -165,19 +165,28 @@ class YouTubePlayerController(
     /**
      * 一時停止する（`YT.Player.pauseVideo`）。
      *
-     * 呼ぶのは**通し再生が最後のクリップまで見終わったとき**だけ
-     * （[com.handplus.handballrecorder.ui.playback.ClipPlaybackController]）。通し再生の
+     * 呼ぶのは、通し再生が最後のクリップまで見終わったとき
+     * （[com.handplus.handballrecorder.ui.playback.ClipPlaybackController]）と、枠を画面から外すとき。通し再生の
      * 「停止」では呼ばない — 同じ画面にプレイヤーが残るので、そこで勝手に止めると
      * 行タップからの再開が二重操作になる（web デモの `stopPlayAll` / `finishPlayAll` と同じ分け方）。
      *
-     * プレイヤーが出来ていなければ何もしない（**予約しない** — [seek] と違い、
-     * 後から効かせて嬉しい操作ではない）。
+     * プレイヤーが出来ていなければ、予約してあった [seek] を取り消すだけ（残すと、準備ができたときに再生が始まる。
+     * 枠を見せていない間なら、音だけが流れる）。
      */
     fun pause() {
         runOnMain {
             if (isDestroyed) return@runOnMain
+            pendingSeekSeconds = null
             if (!_state.value.readiness.isLoaded) return@runOnMain
             evaluate("player.pauseVideo()")
+        }
+    }
+
+    /** 止めた所から再生する（`YT.Player.playVideo`）。プレイヤーが出来ていなければ何もしない。 */
+    fun play() {
+        runOnMain {
+            if (isDestroyed || !_state.value.readiness.isLoaded) return@runOnMain
+            evaluate("player.playVideo()")
         }
     }
 

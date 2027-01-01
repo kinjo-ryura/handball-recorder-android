@@ -21,4 +21,7 @@ object ClockFormat {
         val total = max(0.0, floor(seconds)).toLong()
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
+
+    /** 試合の時刻が導けない記録（null）は `--:--`。**動画の時刻で埋めない**（同じ書式で紛れて、読み違える）。 */
+    fun mmssOrUnknown(seconds: Double?): String = seconds?.let(::mmss) ?: "--:--"
 }

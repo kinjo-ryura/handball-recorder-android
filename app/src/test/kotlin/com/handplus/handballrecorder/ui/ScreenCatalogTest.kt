@@ -41,7 +41,12 @@ import com.handplus.handballrecorder.ui.list.MatchListScreen
 import com.handplus.handballrecorder.ui.list.MatchListUiState
 import com.handplus.handballrecorder.ui.list.OwnMatchItem
 import com.handplus.handballrecorder.ui.match.CreateMatchScreen
+import com.handplus.handballrecorder.ui.match.FakeMatchRecorder
+import com.handplus.handballrecorder.ui.match.OwnMatchContent
+import com.handplus.handballrecorder.ui.match.ProgressItem
 import com.handplus.handballrecorder.ui.match.OwnMatchScreen
+import com.handplus.handballrecorder.ui.match.VideoMoment
+import com.handplus.handballrecorder.ui.match.liveMatch
 import com.handplus.handballrecorder.ui.playback.ClipProgression
 import com.handplus.handballrecorder.ui.playback.rememberClipPlaybackController
 import com.handplus.handballrecorder.ui.team.TeamDetail
@@ -54,11 +59,14 @@ import com.handplus.handballrecorder.ui.video.rememberYouTubePlayerController
 import io.github.kinjoryura.handballtoolkit.ControlFact
 import io.github.kinjoryura.handballtoolkit.CoreWriteException
 import io.github.kinjoryura.handballtoolkit.FactAnchor
+import io.github.kinjoryura.handballtoolkit.LiveMatchProjection
 import io.github.kinjoryura.handballtoolkit.Match
 import io.github.kinjoryura.handballtoolkit.MatchClock
 import io.github.kinjoryura.handballtoolkit.MatchConfiguration
 import io.github.kinjoryura.handballtoolkit.MatchFact
 import io.github.kinjoryura.handballtoolkit.MatchFactPayload
+import io.github.kinjoryura.handballtoolkit.MatchTimerState
+import io.github.kinjoryura.handballtoolkit.Phase
 import io.github.kinjoryura.handballtoolkit.PhaseKind
 import io.github.kinjoryura.handballtoolkit.PhaseSummaryLine
 import io.github.kinjoryura.handballtoolkit.PlayEventKind
@@ -151,18 +159,53 @@ class ScreenCatalogTest {
 
     @Test
     fun ownMatchDetail() {
-        show {
-            OwnMatchScreen(
-                state = Stored.Ready(EMPTY_MATCH),
-                onRetry = {},
-                onBack = {},
-                onDelete = {},
-                player = rememberYouTubePlayerController(),
-            )
-        }
-        shoot("own-match-detail")
+        showOwnMatch(OwnMatchContent(EMPTY_MATCH, emptyList(), emptyList()), liveMatch(MatchTimerState.BEFORE_MATCH))
+        shoot("own-match-empty")
         compose.onNodeWithText("削除").performClick()
         shoot("own-match-delete")
+    }
+
+    @Test
+    fun ownMatchRecording() {
+        showOwnMatch(OwnMatchContent(MATCH.copy(videoSource = VIDEO), PHASES, PROGRESS), liveMatch(MatchTimerState.PLAYING, 1, 3130.0))
+        shoot("own-match-detail")
+        compose.onNodeWithText("サマリ").performClick()
+        shoot("own-match-summary")
+        compose.onNodeWithText("戻る").performClick()
+
+        compose.onNodeWithContentDescription("進行を開く", substring = true).performClick()
+        shoot("own-match-progress")
+        compose.onNodeWithText("中断").performClick()
+        shoot("own-match-pause")
+        compose.onNodeWithText("キャンセル").performClick()
+        compose.onNodeWithText("閉じる").performClick()
+
+        compose.onNodeWithText("B高校").performClick()
+        compose.onAllNodesWithText("得点").onLast().performClick()
+        shoot("own-match-pick-player")
+        compose.onNodeWithText("選手を追加").performClick()
+        shoot("own-match-add-player")
+        compose.onNodeWithText("キャンセル").performClick()
+        compose.onNodeWithText("キャンセル").performClick()
+
+        compose.onAllNodesWithText("メモ").onLast().performClick()
+        shoot("own-match-note")
+        compose.onNodeWithText("イエローカード").performClick()
+        compose.onNodeWithText("#3").performClick()
+        shoot("own-match-card")
+    }
+
+    private fun showOwnMatch(content: OwnMatchContent, live: LiveMatchProjection) = show {
+        OwnMatchScreen(
+            state = Stored.Ready(content),
+            live = live,
+            readMoment = { VideoMoment(3190.0, isPlaying = true) },
+            recorder = FakeMatchRecorder(),
+            onRetry = {},
+            onBack = {},
+            onDelete = {},
+            player = rememberYouTubePlayerController(),
+        )
     }
 
     @Test
@@ -512,6 +555,17 @@ class ScreenCatalogTest {
                 totalSeconds = 3600.0,
                 maxAbsDiff = 1,
             ),
+        )
+
+        val PHASES = listOf(
+            Phase(id(101), PhaseKind.REGULAR, 0.0, 1800.0, 60.0, 1860.0),
+            Phase(id(102), PhaseKind.REGULAR, 1800.0, 3600.0, 1860.0, 3660.0),
+        )
+
+        val PROGRESS = listOf(
+            ProgressItem(id(101), "前半", 0.0, 60.0),
+            ProgressItem(id(205), "タイムアウト", 900.0, 960.0),
+            ProgressItem(id(102), "後半", 1800.0, 1860.0),
         )
 
         /** 作ったばかりの試合。 */

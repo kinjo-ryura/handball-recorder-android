@@ -49,6 +49,12 @@ object PhaseLabel {
         PhaseKind.SHOOTOUT -> SHOOTOUT_NAME
     }
 
+    /** 始めるボタンの文（「前半を始める」）。**画面では番号で呼ばない**（iOS と同じ）。 */
+    fun startTitle(regularIndex: Int): String = "${regularName(regularIndex)}を始める"
+
+    /** 終えるボタンの文（「前半を終える」）。 */
+    fun endTitle(regularIndex: Int): String = "${regularName(regularIndex)}を終える"
+
     /**
      * サマリ 1 行 → 表示ラベル。
      *
