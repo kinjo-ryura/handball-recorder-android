@@ -1,16 +1,17 @@
 package com.handplus.handballrecorder.ui.list
 
 import com.handplus.handballrecorder.data.FeedResult
+import io.github.kinjoryura.handballtoolkit.Match
 import io.github.kinjoryura.handballtoolkit.SampleHighlightSummaryV2
 import io.github.kinjoryura.handballtoolkit.SampleMatchSummaryV2
 
 /**
- * 一覧のタブ。**試合とハイライトは出所の違う別コレクション**なので 1 スクロールに積まない
- * （iOS `MatchListViewV2` の segmented と同じ切り分け。あちらは「自分の試合」を含む 3 択だが、
- * 見る専用 MVP は自分の記録を持たないので 2 択になる）。
+ * 一覧のタブ。**出所の違う別コレクション**なので 1 スクロールに積まない
+ * （iOS `MatchListViewV2` の segmented と同じ切り分け）。
  */
 enum class ListTab(val title: String) {
-    MATCH("試合"),
+    OWN("自分の試合"),
+    MATCH("配信の試合"),
     HIGHLIGHT("ハイライト"),
 }
 
@@ -48,8 +49,17 @@ fun List<SampleMatchSummaryV2>.filteredBy(filter: VideoFilter): List<SampleMatch
         VideoFilter.WITHOUT_VIDEO -> filter { !it.hasVideo }
     }
 
+/** 「自分の試合」の 1 行。 */
+data class OwnMatchItem(
+    val match: Match,
+    val homeTeamName: String,
+    val awayTeamName: String,
+    val homeScore: Long,
+    val awayScore: Long,
+)
+
 /**
- * 1 コレクションぶんの読み込み状態。
+ * 配信の 1 コレクションぶんの読み込み状態。
  *
  * 取得中 / 成功 / 失敗の 3 状態しか持たない。**自動リトライをしない**ので「再試行中」に
  * 相当する中間状態は無く、再取得はユーザーの操作（引っぱって更新 / 「再試行」）から
@@ -65,9 +75,9 @@ sealed interface FeedUiState<out T> {
     data class Error(val failure: FeedResult.Failure) : FeedUiState<Nothing>
 }
 
-/** 一覧画面の状態一式。Composable はこれを受け取って描くだけにする。 */
+/** 一覧画面の状態（自分の試合は端末の DB を観測するので、ここに入れず [MatchListViewModel.ownMatches] に分ける）。 */
 data class MatchListUiState(
-    val tab: ListTab = ListTab.MATCH,
+    val tab: ListTab = ListTab.OWN,
     val videoFilter: VideoFilter = VideoFilter.WITH_VIDEO,
     val matches: FeedUiState<SampleMatchSummaryV2> = FeedUiState.Loading,
     val highlights: FeedUiState<SampleHighlightSummaryV2> = FeedUiState.Loading,

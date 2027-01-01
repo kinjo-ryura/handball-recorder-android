@@ -2,11 +2,24 @@ package com.handplus.handballrecorder.ui.list
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.handplus.handballrecorder.RecorderServices
 import com.handplus.handballrecorder.data.FeedResult
 import com.handplus.handballrecorder.data.SampleFeed
+import com.handplus.handballrecorder.db.MatchWithFacts
+import com.handplus.handballrecorder.db.toDomain
+import com.handplus.handballrecorder.recorderServices
+import com.handplus.handballrecorder.ui.common.StoredState
+import com.handplus.handballrecorder.ui.labels.awayTeamOrUnknown
+import com.handplus.handballrecorder.ui.labels.homeTeamOrUnknown
+import io.github.kinjoryura.handballtoolkit.buildSummary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -21,8 +34,14 @@ import kotlinx.coroutines.launch
  * [retry] / [refresh] というユーザーの操作からだけ始まる。
  */
 class MatchListViewModel(
+    services: RecorderServices,
     private val feed: SampleFeed = SampleFeed(),
 ) : ViewModel() {
+
+    val ownMatches = StoredState(
+        viewModelScope,
+        services.queries.observeMatches().map { rows -> rows.map { it.toItem() } }.flowOn(Dispatchers.Default),
+    )
 
     private val _state = MutableStateFlow(MatchListUiState())
     val state: StateFlow<MatchListUiState> = _state.asStateFlow()
@@ -45,6 +64,7 @@ class MatchListViewModel(
     /** 表示中のタブだけを取り直す（「再試行」ボタン）。 */
     fun retry() {
         when (_state.value.tab) {
+            ListTab.OWN -> ownMatches.retry()
             ListTab.MATCH -> loadMatches()
             ListTab.HIGHLIGHT -> loadHighlights()
         }
@@ -86,6 +106,23 @@ class MatchListViewModel(
             _state.update { it.copy(highlights = result.toUiState()) }
         }
     }
+
+    companion object {
+        val Factory = viewModelFactory { initializer { MatchListViewModel(recorderServices()) } }
+    }
+}
+
+/** スコアの数え方はコアが持つ。 */
+private fun MatchWithFacts.toItem(): OwnMatchItem {
+    val domain = match.match.toDomain()
+    val summary = buildSummary(domain, facts.map { it.toDomain() })
+    return OwnMatchItem(
+        match = domain,
+        homeTeamName = match.homeTeamOrUnknown().name,
+        awayTeamName = match.awayTeamOrUnknown().name,
+        homeScore = summary.homeScore,
+        awayScore = summary.awayScore,
+    )
 }
 
 /**

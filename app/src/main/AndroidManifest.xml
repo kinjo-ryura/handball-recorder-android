@@ -8,11 +8,12 @@
     <!-- アイコンは 2 系統。API 26 以降は mipmap-anydpi-v26/ の adaptive icon が、
          API 24/25 は mipmap-*dpi/ の PNG が使われる（minSdk = 24 なので後者が要る）。
          roundIcon は端末側が丸いアイコンを求めたときだけ参照される。 -->
-    <!-- allowBackup は明示的に切る（handball-project#285）。既定（true）だと WebView の
-         domStorage（YouTube のセッション由来データ）が Google Drive のバックアップ対象に
-         入りうる。記録（Room の DB）を引き継ぐなら、DB だけを挙げた規則を足してから true にする。 -->
+    <!-- バックアップに入れるのは記録（Room の DB）だけ。**規則を外さない** — 外すと、WebView の
+         domStorage（YouTube のセッション由来データ）まで Google Drive に入りうる（handball-project#285）。 -->
     <application
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

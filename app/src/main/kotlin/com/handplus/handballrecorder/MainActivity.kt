@@ -19,10 +19,13 @@ import com.handplus.handballrecorder.ui.detail.MatchDetailScreen
 import com.handplus.handballrecorder.ui.detail.MatchDetailViewModel
 import com.handplus.handballrecorder.ui.detail.MatchSummaryScreen
 import com.handplus.handballrecorder.ui.list.MatchListScreen
+import com.handplus.handballrecorder.ui.match.CreateMatchScreen
+import com.handplus.handballrecorder.ui.match.OwnMatchScreen
 import com.handplus.handballrecorder.ui.team.TeamDetailScreen
 import com.handplus.handballrecorder.ui.team.TeamListScreen
 import com.handplus.handballrecorder.ui.theme.HandballRecorderTheme
 import com.handplus.handballrecorder.ui.video.rememberYouTubePlayerController
+import io.github.kinjoryura.handballtoolkit.MatchId
 import io.github.kinjoryura.handballtoolkit.TeamId
 import java.util.UUID
 
@@ -47,8 +50,14 @@ class MainActivity : ComponentActivity() {
  * `detail/{kind}/{slug}` の綴りが二重管理になる）。
  */
 object Routes {
-    /** 一覧（試合 / ハイライト）。下のタブの「試合」。 */
+    /** 一覧（自分の試合 / 配信の試合 / ハイライト）。下のタブの「試合」。 */
     const val LIST = "list"
+
+    /** 試合を作る。 */
+    const val CREATE_MATCH = "own/new"
+
+    /** 自分の試合 1 つ。 */
+    const val OWN_MATCH = "own/match/{matchId}"
 
     /** チームの一覧。下のタブの「チーム」。 */
     const val TEAMS = "teams"
@@ -70,6 +79,7 @@ object Routes {
     const val ARG_KIND = "kind"
     const val ARG_SLUG = "slug"
     const val ARG_TEAM_ID = "teamId"
+    const val ARG_MATCH_ID = "matchId"
 
     const val KIND_MATCH = "match"
     const val KIND_HIGHLIGHT = "highlight"
@@ -79,6 +89,8 @@ object Routes {
     fun summary(slug: String): String = "summary/$slug"
 
     fun team(id: TeamId): String = "team/$id"
+
+    fun ownMatch(id: MatchId): String = "own/match/$id"
 }
 
 @Composable
@@ -97,7 +109,32 @@ fun HandballRecorderApp(navController: NavHostController = rememberNavController
         composable(Routes.LIST) {
             MatchListScreen(
                 onOpen = { kind, slug -> navController.navigate(Routes.detail(kind, slug)) },
+                onOpenOwn = { id -> navController.navigate(Routes.ownMatch(id)) },
+                onCreate = { navController.navigate(Routes.CREATE_MATCH) { launchSingleTop = true } },
                 bottomBar = { HomeTabBar(HomeTab.MATCHES, onSelectTab) },
+            )
+        }
+        composable(Routes.CREATE_MATCH) {
+            CreateMatchScreen(
+                onCreated = { id ->
+                    // 保存している間に「戻る」で閉じられていたら、開かない（試合は一覧に出る）。
+                    if (navController.currentDestination?.route == Routes.CREATE_MATCH) {
+                        navController.navigate(Routes.ownMatch(id)) {
+                            popUpTo(Routes.CREATE_MATCH) { inclusive = true }
+                        }
+                    }
+                },
+                onBack = { closeScreen(Routes.CREATE_MATCH) },
+            )
+        }
+        composable(
+            route = Routes.OWN_MATCH,
+            arguments = listOf(navArgument(Routes.ARG_MATCH_ID) { type = NavType.StringType }),
+        ) { entry ->
+            OwnMatchScreen(
+                matchId = UUID.fromString(entry.arguments?.getString(Routes.ARG_MATCH_ID)),
+                onBack = { closeScreen(Routes.OWN_MATCH) },
+                player = rememberYouTubePlayerController(),
             )
         }
         composable(Routes.TEAMS) {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 記録の DB だけを入れる。include が 1 つでもあると、挙げていないもの（WebView に残る YouTube のデータなど）は入らない。
+     -wal にも記録が残っていることがあるので、両方要る。API 31 以降は data_extraction_rules.xml が使われる。 -->
+<full-backup-content>
+    <include domain="database" path="handball-shell.db" />
+    <include domain="database" path="handball-shell.db-wal" />
+</full-backup-content>

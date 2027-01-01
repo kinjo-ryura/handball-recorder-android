@@ -11,9 +11,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.handplus.handballrecorder.data.FeedResult
 import com.handplus.handballrecorder.ui.common.Stored
@@ -36,6 +39,9 @@ import com.handplus.handballrecorder.ui.list.FeedUiState
 import com.handplus.handballrecorder.ui.list.ListTab
 import com.handplus.handballrecorder.ui.list.MatchListScreen
 import com.handplus.handballrecorder.ui.list.MatchListUiState
+import com.handplus.handballrecorder.ui.list.OwnMatchItem
+import com.handplus.handballrecorder.ui.match.CreateMatchScreen
+import com.handplus.handballrecorder.ui.match.OwnMatchScreen
 import com.handplus.handballrecorder.ui.playback.ClipProgression
 import com.handplus.handballrecorder.ui.playback.rememberClipPlaybackController
 import com.handplus.handballrecorder.ui.team.TeamDetail
@@ -48,7 +54,9 @@ import com.handplus.handballrecorder.ui.video.rememberYouTubePlayerController
 import io.github.kinjoryura.handballtoolkit.ControlFact
 import io.github.kinjoryura.handballtoolkit.CoreWriteException
 import io.github.kinjoryura.handballtoolkit.FactAnchor
+import io.github.kinjoryura.handballtoolkit.Match
 import io.github.kinjoryura.handballtoolkit.MatchClock
+import io.github.kinjoryura.handballtoolkit.MatchConfiguration
 import io.github.kinjoryura.handballtoolkit.MatchFact
 import io.github.kinjoryura.handballtoolkit.MatchFactPayload
 import io.github.kinjoryura.handballtoolkit.PhaseKind
@@ -58,6 +66,7 @@ import io.github.kinjoryura.handballtoolkit.PlayFact
 import io.github.kinjoryura.handballtoolkit.Player
 import io.github.kinjoryura.handballtoolkit.PlayerStatLine
 import io.github.kinjoryura.handballtoolkit.ResolvedFact
+import io.github.kinjoryura.handballtoolkit.RosterSelection
 import io.github.kinjoryura.handballtoolkit.SampleHighlightSummaryV2
 import io.github.kinjoryura.handballtoolkit.SampleMatchSummaryV2
 import io.github.kinjoryura.handballtoolkit.ScoreProgressionPhaseSpan
@@ -80,6 +89,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -97,8 +107,67 @@ class ScreenCatalogTest {
     val compose = createEmptyComposeRule()
 
     @Test
+    fun ownMatchList() {
+        show { MatchList(MatchListUiState(), Stored.Ready(OWN_MATCHES)) }
+        shoot("own-match-list")
+    }
+
+    @Test
+    fun ownMatchListEmpty() {
+        show { MatchList(MatchListUiState(), Stored.Ready(emptyList())) }
+        shoot("own-match-list-empty")
+    }
+
+    @Test
+    fun matchCreate() {
+        show { CreateMatch(TEAMS) }
+        compose.onNodeWithText("ホームチーム").performClick()
+        shoot("match-create-team")
+        compose.onAllNodesWithText("A高校").onLast().performClick()
+        compose.onNodeWithText("アウェイチーム").performClick()
+        compose.onNodeWithText("とても長い名前", substring = true).performClick()
+        compose.onNodeWithText("YouTube の URL（必須）").performTextInput("https://www.youtube.com/watch?v=xxxxxxxxxxx&list=PLxxxxxxxxxxxxxxxx")
+        shoot("match-create")
+        compose.onNodeWithText("日付").performClick()
+        shoot("match-create-date")
+    }
+
+    @Test
+    fun matchCreateWithoutTeams() {
+        show { CreateMatch(emptyList()) }
+        shoot("match-create-no-teams")
+    }
+
+    @Test
+    fun matchCreateInvalid() {
+        show { CreateMatch(TEAMS) }
+        for (side in listOf("ホームチーム", "アウェイチーム")) {
+            compose.onNodeWithText(side).performClick()
+            compose.onAllNodesWithText("A高校").onLast().performClick()
+        }
+        compose.onNodeWithText("YouTube の URL（必須）").performTextInput("https://example.com/")
+        shoot("match-create-invalid")
+    }
+
+    @Test
+    fun ownMatchDetail() {
+        show {
+            OwnMatchScreen(
+                state = Stored.Ready(EMPTY_MATCH),
+                onRetry = {},
+                onBack = {},
+                onDelete = {},
+                player = rememberYouTubePlayerController(),
+            )
+        }
+        shoot("own-match-detail")
+        compose.onNodeWithText("削除").performClick()
+        shoot("own-match-delete")
+    }
+
+    @Test
     fun matchList() {
-        show { MatchList(MatchListUiState(matches = FeedUiState.Success(MATCHES))) }
+        show { MatchList(MatchListUiState(tab = ListTab.MATCH, matches = FeedUiState.Success(MATCHES))) }
         shoot("match-list")
         compose.onNodeWithContentDescription("メニュー").performClick()
         shoot("app-menu")
@@ -107,19 +176,19 @@ class ScreenCatalogTest {
     @Test
     fun matchListLoading() {
         compose.mainClock.autoAdvance = false
-        show { MatchList(MatchListUiState()) }
+        show { MatchList(MatchListUiState(tab = ListTab.MATCH)) }
         shoot("match-list-loading")
     }
 
     @Test
     fun matchListError() {
-        show { MatchList(MatchListUiState(matches = FeedUiState.Error(FeedResult.Unreachable("")))) }
+        show { MatchList(MatchListUiState(tab = ListTab.MATCH, matches = FeedUiState.Error(FeedResult.Unreachable("")))) }
         shoot("match-list-error")
     }
 
     @Test
     fun matchListEmpty() {
-        show { MatchList(MatchListUiState(matches = FeedUiState.Success(MATCHES.filterNot { it.hasVideo }))) }
+        show { MatchList(MatchListUiState(tab = ListTab.MATCH, matches = FeedUiState.Success(MATCHES.filterNot { it.hasVideo }))) }
         shoot("match-list-empty")
     }
 
@@ -247,13 +316,30 @@ class ScreenCatalogTest {
     )
 
     @Composable
-    private fun MatchList(state: MatchListUiState) = MatchListScreen(
+    private fun CreateMatch(teams: List<TeamListItem>) = CreateMatchScreen(
+        teams = Stored.Ready(teams),
+        today = LocalDate.of(2026, 4, 10),
+        onRetry = {},
+        onSaveTeam = {},
+        onSave = {},
+        onCreated = {},
+        onBack = {},
+    )
+
+    @Composable
+    private fun MatchList(
+        state: MatchListUiState,
+        ownMatches: Stored<List<OwnMatchItem>> = Stored.Loading,
+    ) = MatchListScreen(
         state = state,
+        ownMatches = ownMatches,
         onSelectTab = {},
         onSelectVideoFilter = {},
         onRetry = {},
         onRefresh = {},
         onOpen = { _, _ -> },
+        onOpenOwn = {},
+        onCreate = {},
         bottomBar = { HomeTabBar(HomeTab.MATCHES) {} },
     )
 
@@ -426,6 +512,28 @@ class ScreenCatalogTest {
                 totalSeconds = 3600.0,
                 maxAbsDiff = 1,
             ),
+        )
+
+        /** 作ったばかりの試合。 */
+        val EMPTY_MATCH = MATCH.copy(homeScore = 0, awayScore = 0, videoSource = VIDEO, timeline = emptyList())
+
+        val OWN_MATCHES = listOf(ownMatch(501, "A高校", "B高校", 28, 25), ownMatch(502, "A高校", "とても長い名前のハンドボールクラブ", 0, 0))
+
+        fun ownMatch(n: Long, home: String, away: String, homeScore: Long, awayScore: Long) = OwnMatchItem(
+            match = Match(
+                id = id(n),
+                title = null,
+                date = DATE,
+                homeTeamId = HOME,
+                awayTeamId = AWAY,
+                configuration = MatchConfiguration.Video(VIDEO),
+                rosterSelection = RosterSelection(emptyList(), emptyList()),
+                isHomeOnLeft = true,
+            ),
+            homeTeamName = home,
+            awayTeamName = away,
+            homeScore = homeScore,
+            awayScore = awayScore,
         )
 
         val HIGHLIGHT_FACTS = listOf(
