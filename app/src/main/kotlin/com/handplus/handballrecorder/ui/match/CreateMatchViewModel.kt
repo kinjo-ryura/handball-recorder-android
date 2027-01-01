@@ -30,6 +30,8 @@ data class NewMatch(
     val videoId: String,
 )
 
+internal fun youTubeConfiguration(videoId: String) = MatchConfiguration.Video(VideoSource(VideoProvider.YOUTUBE, videoId))
+
 /** 試合を作る画面。選べるチームと、作ったチーム・試合の保存。 */
 class CreateMatchViewModel(private val services: RecorderServices) : ViewModel() {
 
@@ -45,7 +47,7 @@ class CreateMatchViewModel(private val services: RecorderServices) : ViewModel()
             date = new.date.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant(),
             homeTeamId = new.homeTeamId,
             awayTeamId = new.awayTeamId,
-            configuration = MatchConfiguration.Video(VideoSource(VideoProvider.YOUTUBE, new.videoId)),
+            configuration = youTubeConfiguration(new.videoId),
             rosterSelection = RosterSelection(emptyList(), emptyList()),
             isHomeOnLeft = true,
         ),

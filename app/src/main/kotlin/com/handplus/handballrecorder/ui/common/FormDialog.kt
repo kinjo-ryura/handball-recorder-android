@@ -40,7 +40,7 @@ fun FormDialog(
     val write = rememberWriteState()
     var isConfirmingDeletion by rememberSaveable { mutableStateOf(false) }
     if (deletion != null && isConfirmingDeletion) {
-        DeletionDialog(deletion, onDeleted = onDismiss, onCancel = { isConfirmingDeletion = false })
+        DeletionDialog(deletion, onCancel = { isConfirmingDeletion = false }, onDeleted = onDismiss)
         return
     }
     AlertDialog(
@@ -71,7 +71,7 @@ fun FormDialog(
 
 /** 削除の確認。断られたら（試合で使われているチームなど）、同じ窓に理由を出す。 */
 @Composable
-fun DeletionDialog(deletion: Deletion, onDeleted: () -> Unit, onCancel: () -> Unit) {
+fun DeletionDialog(deletion: Deletion, onCancel: () -> Unit, onDeleted: () -> Unit = onCancel) {
     val write = rememberWriteState()
     val error = write.error?.userMessage(LocalContext.current)
     AlertDialog(
@@ -93,20 +93,21 @@ fun DeletionDialog(deletion: Deletion, onDeleted: () -> Unit, onCancel: () -> Un
 
 /** 保存を断られた理由。 */
 @Composable
-fun WriteError(write: WriteState) {
+fun WriteError(write: WriteState, modifier: Modifier = Modifier) {
     val error = write.error ?: return
     Text(
         text = error.userMessage(LocalContext.current).body,
+        modifier = modifier,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
     )
 }
 
 @Composable
-fun DeleteButton(enabled: Boolean, onClick: () -> Unit) {
+fun DeleteButton(enabled: Boolean, label: String = "削除", onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
         enabled = enabled,
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-    ) { Text("削除") }
+    ) { Text(label) }
 }

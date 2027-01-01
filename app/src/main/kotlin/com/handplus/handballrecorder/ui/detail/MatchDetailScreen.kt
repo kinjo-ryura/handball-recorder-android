@@ -44,6 +44,7 @@ import com.handplus.handballrecorder.ui.playback.PlaybackOffsets
 import com.handplus.handballrecorder.ui.video.YouTubePlayerController
 import com.handplus.handballrecorder.ui.video.YouTubePlayerFrame
 import io.github.kinjoryura.handballtoolkit.ControlFact
+import io.github.kinjoryura.handballtoolkit.FactId
 import io.github.kinjoryura.handballtoolkit.MatchFactPayload
 import io.github.kinjoryura.handballtoolkit.PlayEventKind
 import io.github.kinjoryura.handballtoolkit.PlayFact
@@ -189,12 +190,26 @@ private fun MatchDetailContentList(content: MatchDetailContent, onSeek: (Double)
     }
 }
 
-/** タイムラインの行。自分の試合（`OwnMatchScreen`）と共有する。 */
-internal fun LazyListScope.timelineItems(content: MatchDetailContent, onSeek: (Double) -> Unit) {
+/**
+ * タイムラインの行。自分の試合（`OwnMatchScreen`）と共有する。
+ *
+ * @param onSelect 行が押されたことの知らせ（シークのほかに）
+ * @param below 行の下に足すもの
+ */
+internal fun LazyListScope.timelineItems(
+    content: MatchDetailContent,
+    onSeek: (Double) -> Unit,
+    onSelect: ((FactId) -> Unit)? = null,
+    below: @Composable (FactId) -> Unit = {},
+) {
     items(content.timeline.rows(), key = { it.key }) { row ->
         when (row) {
             is TimelineListRow.Header -> PhaseHeader(row.label)
-            is TimelineListRow.Fact -> TimelineRow(resolved = row.resolved, content = content, onSeek = onSeek)
+            is TimelineListRow.Fact -> {
+                TimelineRow(resolved = row.resolved, content = content, onSeek = onSeek, onSelect = onSelect)
+                below(row.resolved.fact.id)
+                HorizontalDivider()
+            }
         }
     }
 }
@@ -284,16 +299,28 @@ private fun PhaseHeader(label: String) {
  * （動画時間の数字が同じ書式で紛れると誤読させる。iOS `EventRowView.formattedTime`）。
  */
 @Composable
-private fun TimelineRow(resolved: ResolvedFact, content: MatchDetailContent, onSeek: (Double) -> Unit) {
+private fun TimelineRow(
+    resolved: ResolvedFact,
+    content: MatchDetailContent,
+    onSeek: (Double) -> Unit,
+    onSelect: ((FactId) -> Unit)?,
+) {
     // シーク先。**記録時刻そのものではなく少し手前へ飛ばす**（PlaybackOffsets の 3 秒）。
-    // 動画時刻が解決できない fact と、動画を持たない試合では null = 押せない行になる。
+    // 動画時刻が解決できない fact と、動画を持たない試合では null。
     val seekTarget = resolved.resolvedVideoClock
         ?.takeIf { playableVideoSource(content.videoSource) != null }
         ?.let { PlaybackOffsets.seekTarget(it.elapsedSeconds) }
     val rowModifier = Modifier
         .fillMaxWidth()
         .let { modifier ->
-            if (seekTarget == null) modifier else modifier.clickable { onSeek(seekTarget) }
+            if (seekTarget == null && onSelect == null) {
+                modifier
+            } else {
+                modifier.clickable {
+                    if (seekTarget != null) onSeek(seekTarget)
+                    onSelect?.invoke(resolved.fact.id)
+                }
+            }
         }
         .padding(horizontal = 16.dp, vertical = 6.dp)
 
@@ -318,7 +345,6 @@ private fun TimelineRow(resolved: ResolvedFact, content: MatchDetailContent, onS
         // possession は行にしない（#217。TimelineGrouping が落としてある）。
         is MatchFactPayload.Possession -> Unit
     }
-    HorizontalDivider()
 }
 
 private fun matchClockText(resolved: ResolvedFact): String =

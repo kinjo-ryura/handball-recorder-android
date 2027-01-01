@@ -2,6 +2,8 @@ package com.handplus.handballrecorder.ui.match
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,22 +14,31 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.handplus.handballrecorder.ui.common.Stored
-import com.handplus.handballrecorder.ui.detail.MatchDetailContent
 import com.handplus.handballrecorder.ui.detail.TimelineGroup
+import com.handplus.handballrecorder.ui.labels.displayName
 import com.handplus.handballrecorder.ui.video.rememberYouTubePlayerController
+import io.github.kinjoryura.handballtoolkit.ControlFact
 import io.github.kinjoryura.handballtoolkit.LiveMatchProjection
+import io.github.kinjoryura.handballtoolkit.MatchFact
+import io.github.kinjoryura.handballtoolkit.MatchFactPayload
 import io.github.kinjoryura.handballtoolkit.MatchTimerState
 import io.github.kinjoryura.handballtoolkit.Phase
 import io.github.kinjoryura.handballtoolkit.PhaseKind
+import io.github.kinjoryura.handballtoolkit.PhaseStartPayload
 import io.github.kinjoryura.handballtoolkit.PlayEventKind
+import io.github.kinjoryura.handballtoolkit.PlayFact
 import io.github.kinjoryura.handballtoolkit.Player
-import io.github.kinjoryura.handballtoolkit.TeamSummaryLine
+import io.github.kinjoryura.handballtoolkit.ResolvedFact
+import io.github.kinjoryura.handballtoolkit.TeamId
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +59,7 @@ class OwnMatchScreenTest {
     private var content by mutableStateOf(content(listOf(HOME_PLAYER, AWAY_PLAYER)))
     private var live by mutableStateOf<LiveMatchProjection?>(liveMatch(MatchTimerState.PLAYING, 0))
     private var moment: VideoMoment? = VideoMoment(100.0, isPlaying = true)
+    private var readMoment: suspend () -> VideoMoment? = { moment }
 
     @Test
     fun `得点は、攻めているチームの選手を押した瞬間に、ボタンを押したときの位置で記録する`() {
@@ -155,12 +167,131 @@ class OwnMatchScreenTest {
     fun `前半の位置が分かる行が進行に出て、消せる`() {
         show()
         openProgress()
-        // 右上の「削除」は試合の方。
-        compose.onNode(hasText("削除") and hasAnyAncestor(hasScrollAction())).performScrollTo().performClick()
+        compose.onNodeWithText("削除").performScrollTo().performClick()
         compose.onNodeWithText("この進行イベントを削除しますか？").assertExists()
         compose.onNode(hasText("削除") and hasAnyAncestor(isDialog())).performClick()
         compose.waitForIdle()
         assertEquals(listOf("delete ${PHASE.factId}"), recorder.log)
+    }
+
+    @Test
+    fun `前半の終わりを、いま見ている位置に直せる`() {
+        show()
+        openProgress()
+        press("編集")
+        moment = VideoMoment(2100.5, isPlaying = true)
+        compose.onAllNodesWithText("現在位置を取り込む").onLast().performScrollTo().performClick()
+        press("保存")
+        val saved = (recorder.log.single() as MatchFact).payload as MatchFactPayload.Control
+        assertEquals(
+            PhaseStartPayload(PhaseKind.REGULAR, videoAnchor(60.0), videoAnchor(2100.5)),
+            (saved.v1 as ControlFact.PhaseStart).v1,
+        )
+        compose.onNodeWithText("進行").assertExists()
+    }
+
+    @Test
+    fun `行を押すと出る「編集」で選手を直すと、ほかの値は元のまま残る`() {
+        content = content(listOf(HOME_PLAYER, HOME_PLAYER_2, AWAY_PLAYER), goals = listOf(GOAL))
+        show()
+        compose.onNodeWithText("削除").assertDoesNotExist()
+        openGoalEditor()
+        // 得点のチームは替えられない（相手の選手は選べない）。
+        compose.onNodeWithText("相手").assertDoesNotExist()
+        press("控え")
+        press("保存")
+        assertSaved(GOAL_PLAY.copy(playerId = HOME_PLAYER_2.id))
+    }
+
+    @Test
+    fun `メモにしてチームを替えても、得点に戻すと元のチームになる`() {
+        content = content(listOf(HOME_PLAYER, AWAY_PLAYER), goals = listOf(GOAL))
+        show()
+        openGoalEditor()
+        press("メモ")
+        compose.onNodeWithText("B高校").performScrollTo().performClick()
+        compose.onNodeWithText("相手").assertExists()
+        compose.onNodeWithText("得点").performScrollTo().performClick()
+        compose.onNodeWithText("相手").assertDoesNotExist()
+        compose.onNodeWithText("保存").assertIsNotEnabled()
+        compose.onNodeWithText("味方").performScrollTo().performClick()
+        press("保存")
+        assertSaved(GOAL_PLAY)
+    }
+
+    @Test
+    fun `位置を読み終わるまで、保存できない`() {
+        val answer = CompletableDeferred<VideoMoment>()
+        readMoment = { answer.await() }
+        content = content(listOf(HOME_PLAYER), goals = listOf(GOAL))
+        show()
+        openGoalEditor()
+        press("現在位置を取り込む")
+        compose.onNodeWithText("保存").assertIsNotEnabled()
+        answer.complete(VideoMoment(210.5, isPlaying = true))
+        compose.waitForIdle()
+        press("保存")
+        assertSaved(GOAL_PLAY.copy(anchor = videoAnchor(210.5)))
+    }
+
+    @Test
+    fun `位置は 1 秒ずつ動かせる`() {
+        content = content(listOf(HOME_PLAYER), goals = listOf(GOAL))
+        show()
+        openGoalEditor()
+        press("+1秒")
+        press("保存")
+        assertSaved(GOAL_PLAY.copy(anchor = videoAnchor(201.0)))
+    }
+
+    @Test
+    fun `得点をメモに変えると、題か本文を書くまで保存できない`() {
+        content = content(listOf(HOME_PLAYER), goals = listOf(GOAL))
+        show()
+        openGoalEditor()
+        press("メモ")
+        compose.onNodeWithText("保存").assertIsNotEnabled()
+        compose.onNodeWithText("タイトル（例: 守備陣の連携が良い）").performTextInput("速攻")
+        press("保存")
+        assertSaved(GOAL_PLAY.copy(kind = PlayEventKind.FREE_NOTE, title = "速攻"))
+    }
+
+    @Test
+    fun `直している途中で画面が作り直されても、直した所は残る`() {
+        content = content(listOf(HOME_PLAYER), goals = listOf(GOAL))
+        val activity = show()
+        openGoalEditor()
+        press("シュートミス")
+        press("−10秒")
+        show(activity.recreate())
+        press("保存")
+        assertSaved(GOAL_PLAY.copy(kind = PlayEventKind.SHOT_MISSED, anchor = videoAnchor(190.0)))
+    }
+
+    @Test
+    fun `行を押すと出る「削除」で、確かめてから消す`() {
+        content = content(listOf(HOME_PLAYER), goals = listOf(GOAL))
+        show()
+        pressGoalRow()
+        pressInList("削除")
+        compose.onNodeWithText("記録を削除しますか？").assertExists()
+        compose.onNode(hasText("削除") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("delete ${GOAL.fact.id}"), recorder.log)
+    }
+
+    @Test
+    fun `試合の編集でチームが替わっても、記録は今のチームに付く`() {
+        show()
+        press("B高校")
+        press("編集")
+        press("編集を閉じる")
+        val newAway = UUID(0, 3)
+        content = content(listOf(HOME_PLAYER, AWAY_PLAYER.copy(teamId = newAway)), away = newAway)
+        compose.waitForIdle()
+        press("得点")
+        press("相手")
+        assertEquals(listOf(Play(PlayEventKind.GOAL, newAway, AWAY_PLAYER.id) to 100.0), recorder.log)
     }
 
     @Test
@@ -196,6 +327,26 @@ class OwnMatchScreenTest {
         compose.waitForIdle()
     }
 
+    private fun pressGoalRow() {
+        compose.onNodeWithText(HOME_PLAYER.displayName).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun openGoalEditor() {
+        pressGoalRow()
+        pressInList("編集")
+    }
+
+    /** 得点の記録が [play] に置き換わり、ほか（ID・記録した時刻）は元のまま。 */
+    private fun assertSaved(play: PlayFact) =
+        assertEquals(listOf(GOAL.fact.copy(payload = MatchFactPayload.Play(play))), recorder.log)
+
+    /** 記録の行に付くボタンを押す（試合の「編集」は右上にある）。 */
+    private fun pressInList(text: String) {
+        compose.onNode(hasText(text) and hasAnyAncestor(hasScrollAction())).performClick()
+        compose.waitForIdle()
+    }
+
     private fun show(
         activity: ActivityController<ComponentActivity> = Robolectric.buildActivity(ComponentActivity::class.java).setup(),
     ): ActivityController<ComponentActivity> {
@@ -203,12 +354,12 @@ class OwnMatchScreenTest {
             OwnMatchScreen(
                 state = Stored.Ready(content),
                 live = live,
-                readMoment = { moment },
+                readMoment = readMoment,
                 recorder = recorder,
                 onRetry = {},
                 onBack = {},
-                onDelete = {},
                 player = rememberYouTubePlayerController(),
+                editMatch = { _, onClose -> TextButton(onClose) { Text("編集を閉じる") } },
             )
         }
         compose.waitForIdle()
@@ -222,28 +373,20 @@ class OwnMatchScreenTest {
         val AWAY_PLAYER = Player(UUID(0, 21), AWAY, "相手", 3)
         val PHASE = Phase(UUID(0, 101), PhaseKind.REGULAR, 0.0, 1800.0, 60.0, 1860.0)
 
-        fun content(players: List<Player>, phases: List<Phase> = listOf(PHASE)) = OwnMatchContent(
-            MatchDetailContent(
-                title = "A高校 vs B高校",
-                date = Instant.EPOCH,
-                homeTeamName = "A高校",
-                awayTeamName = "B高校",
-                homeScore = 0,
-                awayScore = 0,
-                videoSource = null,
-                timeline = phases.map { TimelineGroup(it.factId, "前半", emptyList()) },
-                homeTeamId = HOME,
-                isHomeOnLeft = true,
-                playersById = players.associateBy { it.id },
-                homeTeamLine = TeamSummaryLine(HOME, 0, 0),
-                awayTeamLine = TeamSummaryLine(AWAY, 0, 0),
-                phaseStats = emptyList(),
-                homePlayerStats = emptyList(),
-                awayPlayerStats = emptyList(),
-                scoreProgression = null,
-            ),
+        val HOME_PLAYER_2 = Player(UUID(0, 12), HOME, "控え", 12)
+        val GOAL_PLAY = PlayFact(PlayEventKind.GOAL, HOME, HOME_PLAYER.id, anchor = videoAnchor(200.25))
+        val GOAL = resolvedAt(UUID(0, 201), 140.25, 200.25, MatchFactPayload.Play(GOAL_PLAY))
+
+        fun content(
+            players: List<Player>,
+            phases: List<Phase> = listOf(PHASE),
+            goals: List<ResolvedFact> = emptyList(),
+            away: TeamId = AWAY,
+        ) = OwnMatchContent(
+            videoMatch(UUID(0, 500), HOME, away, Instant.EPOCH),
+            emptyDetail(HOME, away, players).copy(timeline = phases.map { TimelineGroup(it.factId, "前半", goals) }),
             phases,
-            progress = phases.map { ProgressItem(it.factId, "前半", it.matchElapsedStart, it.videoElapsedStart) },
+            facts = phases.map(::phaseStart) + goals,
         )
     }
 }

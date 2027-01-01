@@ -56,6 +56,12 @@ class RecordingGuideTest {
     }
 
     @Test
+    fun `7mTC の中では、7mTC を終える`() {
+        val live = liveMatch(MatchTimerState.PLAYING).copy(currentPhaseKind = PhaseKind.SHOOTOUT)
+        assertEquals("7mTCを終える", phaseStep(live, listOf(firstHalf, secondHalf)).title)
+    }
+
+    @Test
     fun `前半を消して手前へ戻ると、始めるのは前半`() {
         assertEquals("前半を始める", phaseStep(liveMatch(MatchTimerState.BEFORE_MATCH), listOf(secondHalf)).title)
     }

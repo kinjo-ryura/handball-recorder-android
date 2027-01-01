@@ -37,6 +37,12 @@ object PhaseLabel {
      */
     const val SHOOTOUT_NAME: String = "7mTC"
 
+    /** 種別だけの名前（出現順によらない）。 */
+    fun kindName(kind: PhaseKind): String = when (kind) {
+        PhaseKind.REGULAR -> "前後半"
+        PhaseKind.SHOOTOUT -> SHOOTOUT_NAME
+    }
+
     /**
      * phase の種別と regular の出現順 → 表示ラベル。
      *
@@ -48,12 +54,6 @@ object PhaseLabel {
         PhaseKind.REGULAR -> regularName(regularIndex)
         PhaseKind.SHOOTOUT -> SHOOTOUT_NAME
     }
-
-    /** 始めるボタンの文（「前半を始める」）。**画面では番号で呼ばない**（iOS と同じ）。 */
-    fun startTitle(regularIndex: Int): String = "${regularName(regularIndex)}を始める"
-
-    /** 終えるボタンの文（「前半を終える」）。 */
-    fun endTitle(regularIndex: Int): String = "${regularName(regularIndex)}を終える"
 
     /**
      * サマリ 1 行 → 表示ラベル。

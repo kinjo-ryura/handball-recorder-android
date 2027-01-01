@@ -1,6 +1,7 @@
 package com.handplus.handballrecorder.ui.match
 
 import io.github.kinjoryura.handballtoolkit.FactId
+import io.github.kinjoryura.handballtoolkit.MatchFact
 import io.github.kinjoryura.handballtoolkit.Player
 import io.github.kinjoryura.handballtoolkit.StoppageKind
 import java.util.UUID
@@ -24,6 +25,10 @@ class FakeMatchRecorder : MatchRecorder {
 
     override suspend fun recordStoppage(kind: StoppageKind, seconds: Double, note: String?) {
         log += "$kind $seconds $note"
+    }
+
+    override suspend fun updateFact(fact: MatchFact) {
+        log += fact
     }
 
     override suspend fun deleteFact(id: FactId) {
