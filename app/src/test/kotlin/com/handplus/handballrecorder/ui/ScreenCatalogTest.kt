@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import com.handplus.handballrecorder.data.FeedResult
@@ -23,6 +25,7 @@ import com.handplus.handballrecorder.ui.detail.buildHighlightScenes
 import com.handplus.handballrecorder.ui.labels.DateLabel
 import com.handplus.handballrecorder.ui.labels.PhaseLabel
 import com.handplus.handballrecorder.ui.labels.displayName
+import com.handplus.handballrecorder.ui.labels.label
 import com.handplus.handballrecorder.ui.list.FeedUiState
 import com.handplus.handballrecorder.ui.list.ListTab
 import com.handplus.handballrecorder.ui.list.MatchListScreen
@@ -118,6 +121,8 @@ class ScreenCatalogTest {
     fun matchDetail() {
         show { MatchDetail(MatchDetailUiState.Ready(MATCH)) }
         shoot("match-detail")
+        // この行は選手名が長い。名前に押されて、種別のしるしが消えないこと。
+        compose.onNodeWithText(PlayEventKind.YELLOW_CARD.label).assertIsDisplayed()
     }
 
     @Test

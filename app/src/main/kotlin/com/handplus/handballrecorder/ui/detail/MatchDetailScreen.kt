@@ -362,7 +362,10 @@ private fun PlayCell(play: PlayFact, content: MatchDetailContent, alignEnd: Bool
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!alignEnd) KindChip(play.kind)
-        Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
+        Column(
+            modifier = Modifier.weight(1f, fill = false),
+            horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+        ) {
             Text(
                 text = name,
                 style = MaterialTheme.typography.bodyMedium,
