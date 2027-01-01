@@ -3,8 +3,8 @@
 ハンドボール試合記録アプリ **HandballRecorder** の Android 版。**MIT ライセンスの public repo** で、
 Play ストアには出さず **APK を直接配布**する。
 
-**今は見る専用。** 配信中のサンプル試合とハイライトを、YouTube の動画と一緒に見られる。記録はできない
-（記録は [iOS 版](https://apps.apple.com/jp/app/id6762165079)）。
+**試合の記録はまだできない**（作っている途中。今は [iOS 版](https://apps.apple.com/jp/app/id6762165079) でできる）。
+配信中のサンプル試合とハイライトを、YouTube の動画と一緒に見られる。
 
 今の作りはコードとコメントが正。ここに書くのは、使う人への案内と、コードを読んでも分からない決まりだけ。
 
@@ -53,8 +53,9 @@ certutil -hashfile handball-recorder-android.apk SHA256   # Windows
 
 | 含む | 含まない |
 |---|---|
-| 配信中のサンプル試合 / ハイライトの取得 | **記録機能すべて** |
-| タイムライン / スタッツ表示 | 端末への保存（開くたびに取得する） |
+| 配信中のサンプル試合 / ハイライトの取得（開くたびに取得する） | **試合の記録** |
+| タイムライン / スタッツ表示 | 選手の写真 |
+| チームと選手の登録（端末に保存する） | 端末のデータのバックアップ |
 | YouTube 再生とシーク・ハイライトの通し再生 | ローカル動画 / 2 台同期録画 / Play ストア公開 |
 
 試合データは [handball-match-data](https://github.com/kinjo-ryura/handball-match-data) が配信する JSON（形は同リポの `SCHEMA.md`）。
@@ -62,10 +63,10 @@ certutil -hashfile handball-recorder-android.apk SHA256   # Windows
 
 ## 現状（入れていないもの・決まっていないこと）
 
-- **次に足すのは記録機能。** まだ入っていない
-- **Room の write 経路**（`RoomWriteRepositories.kt` / `db/`）は、呼び出し側が 0 件のまま残してある。記録機能の足場で、
-  シェル契約の参照実装でもある。未使用でも、Room の keep ルールで APK には残る
-- **iOS のサマリにある「共有カード」**（スタッツ画像を作って共有する）は入れていない。画像の生成が要り、見る専用の範囲を超える
+- **次に足すのは試合の記録。** 試合・記録・取り込みを保存する側（`RoomWriteRepositories.kt` の `RoomMatchWriteRepository` と
+  `RoomImportWriteRepository`）は、呼び出し側がまだ無い
+- **DB の形（`app/schemas/`）は、配った版から先は変えるたびに migration が要る。** 無いと、更新した端末でアプリが開けなくなる
+- **iOS のサマリにある「共有カード」**（スタッツ画像を作って共有する）は入れていない。画像の生成が要る
 
 ## コアとシェルの境界
 

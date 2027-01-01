@@ -10,7 +10,7 @@
          roundIcon は端末側が丸いアイコンを求めたときだけ参照される。 -->
     <!-- allowBackup は明示的に切る（handball-project#285）。既定（true）だと WebView の
          domStorage（YouTube のセッション由来データ）が Google Drive のバックアップ対象に
-         入りうる。このアプリはユーザーの記録を持たないので、復元して嬉しいデータも無い。 -->
+         入りうる。記録（Room の DB）を引き継ぐなら、DB だけを挙げた規則を足してから true にする。 -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

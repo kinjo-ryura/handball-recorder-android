@@ -14,6 +14,18 @@
     {"id": "match-detail-error", "title": "試合の詳細（取得できない）", "area": "試合", "kind": "state", "from": ["match-detail"]},
     {"id": "match-summary", "title": "サマリ", "area": "試合", "kind": "push", "site": "app/src/main/kotlin/com/handplus/handballrecorder/MainActivity.kt", "from": ["match-detail"]},
     {"id": "highlight-detail", "title": "ハイライトの詳細", "area": "ハイライト", "kind": "state", "from": ["highlight-list"]},
+    {"id": "team-list", "title": "チームの一覧", "area": "チーム", "kind": "push", "site": "app/src/main/kotlin/com/handplus/handballrecorder/MainActivity.kt", "from": ["match-list"]},
+    {"id": "team-list-empty", "title": "チームの一覧（1 件も無い）", "area": "チーム", "kind": "state", "from": ["team-list"]},
+    {"id": "team-list-error", "title": "チームの一覧（端末のデータを読めない）", "area": "チーム", "kind": "state", "from": ["team-list"]},
+    {"id": "team-create", "title": "チームを作成", "area": "チーム", "kind": "alert", "site": "app/src/main/kotlin/com/handplus/handballrecorder/ui/common/FormDialog.kt", "from": ["team-list"]},
+    {"id": "team-detail", "title": "チームの選手", "area": "チーム", "kind": "push", "site": "app/src/main/kotlin/com/handplus/handballrecorder/MainActivity.kt", "from": ["team-list"]},
+    {"id": "team-detail-empty", "title": "チームの選手（1 人も居ない）", "area": "チーム", "kind": "state", "from": ["team-detail"]},
+    {"id": "team-edit", "title": "チームを編集", "area": "チーム", "kind": "state", "from": ["team-detail"]},
+    {"id": "team-delete", "title": "チームの削除の確認", "area": "チーム", "kind": "alert", "site": "app/src/main/kotlin/com/handplus/handballrecorder/ui/common/FormDialog.kt", "from": ["team-edit"]},
+    {"id": "team-delete-refused", "title": "チームを削除できない（試合で使っている）", "area": "チーム", "kind": "state", "from": ["team-delete"]},
+    {"id": "player-create", "title": "選手を登録", "area": "チーム", "kind": "state", "from": ["team-detail"]},
+    {"id": "player-edit", "title": "選手を編集", "area": "チーム", "kind": "state", "from": ["team-detail"]},
+    {"id": "player-delete", "title": "選手の削除の確認", "area": "チーム", "kind": "state", "from": ["player-edit"]},
     {"id": "video-error", "title": "動画の枠（再生できない）", "area": "試合", "kind": "state", "from": ["match-detail", "highlight-detail"], "unshot": "YouTube のプレーヤーが返すエラーで出るので、通信しないテストでは作れない"},
     {"id": "video-fullscreen", "title": "動画（全画面）", "area": "試合", "kind": "state", "from": ["match-detail", "highlight-detail"], "unshot": "YouTube のプレーヤーが渡す画面をそのまま載せるので、端末でしか出ない"}
   ]

@@ -12,16 +12,22 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.handplus.handballrecorder.ui.HomeTab
+import com.handplus.handballrecorder.ui.HomeTabBar
 import com.handplus.handballrecorder.ui.detail.HighlightDetailScreen
 import com.handplus.handballrecorder.ui.detail.MatchDetailScreen
 import com.handplus.handballrecorder.ui.detail.MatchDetailViewModel
 import com.handplus.handballrecorder.ui.detail.MatchSummaryScreen
 import com.handplus.handballrecorder.ui.list.MatchListScreen
+import com.handplus.handballrecorder.ui.team.TeamDetailScreen
+import com.handplus.handballrecorder.ui.team.TeamListScreen
 import com.handplus.handballrecorder.ui.theme.HandballRecorderTheme
 import com.handplus.handballrecorder.ui.video.rememberYouTubePlayerController
+import io.github.kinjoryura.handballtoolkit.TeamId
+import java.util.UUID
 
 /**
- * 「見る専用」MVP の入口。画面はすべて Compose で、Activity は 1 枚だけ持つ
+ * アプリの入口。画面はすべて Compose で、Activity は 1 枚だけ持つ
  * （行き先の出し分けは [HandballRecorderApp] の NavHost がやる）。
  */
 class MainActivity : ComponentActivity() {
@@ -41,8 +47,14 @@ class MainActivity : ComponentActivity() {
  * `detail/{kind}/{slug}` の綴りが二重管理になる）。
  */
 object Routes {
-    /** 一覧（試合 / ハイライト）。 */
+    /** 一覧（試合 / ハイライト）。下のタブの「試合」。 */
     const val LIST = "list"
+
+    /** チームの一覧。下のタブの「チーム」。 */
+    const val TEAMS = "teams"
+
+    /** チーム 1 つ（選手の登録）。 */
+    const val TEAM = "team/{teamId}"
 
     /** 詳細。`kind` は [KIND_MATCH] / [KIND_HIGHLIGHT] のいずれか。 */
     const val DETAIL = "detail/{kind}/{slug}"
@@ -57,6 +69,7 @@ object Routes {
 
     const val ARG_KIND = "kind"
     const val ARG_SLUG = "slug"
+    const val ARG_TEAM_ID = "teamId"
 
     const val KIND_MATCH = "match"
     const val KIND_HIGHLIGHT = "highlight"
@@ -64,14 +77,42 @@ object Routes {
     fun detail(kind: String, slug: String): String = "detail/$kind/$slug"
 
     fun summary(slug: String): String = "summary/$slug"
+
+    fun team(id: TeamId): String = "team/$id"
 }
 
 @Composable
 fun HandballRecorderApp(navController: NavHostController = rememberNavController()) {
+    val onSelectTab = { tab: HomeTab ->
+        navController.navigate(tab.route) {
+            // タブを行き来しても、戻る先は試合の一覧 1 つだけにする。タブごとの位置は残す。
+            popUpTo(Routes.LIST) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    // 行き先を名指しして戻る。「戻る」を続けて押されても（閉じる途中もボタンは押せる）、その下の画面まで閉じない。
+    val closeScreen = { route: String -> navController.popBackStack(route, inclusive = true); Unit }
     NavHost(navController = navController, startDestination = Routes.LIST) {
         composable(Routes.LIST) {
             MatchListScreen(
                 onOpen = { kind, slug -> navController.navigate(Routes.detail(kind, slug)) },
+                bottomBar = { HomeTabBar(HomeTab.MATCHES, onSelectTab) },
+            )
+        }
+        composable(Routes.TEAMS) {
+            TeamListScreen(
+                onOpen = { id -> navController.navigate(Routes.team(id)) },
+                bottomBar = { HomeTabBar(HomeTab.TEAMS, onSelectTab) },
+            )
+        }
+        composable(
+            route = Routes.TEAM,
+            arguments = listOf(navArgument(Routes.ARG_TEAM_ID) { type = NavType.StringType }),
+        ) { entry ->
+            TeamDetailScreen(
+                teamId = UUID.fromString(entry.arguments?.getString(Routes.ARG_TEAM_ID)),
+                onBack = { closeScreen(Routes.TEAM) },
             )
         }
         composable(
@@ -83,7 +124,7 @@ fun HandballRecorderApp(navController: NavHostController = rememberNavController
         ) { entry ->
             val kind = entry.arguments?.getString(Routes.ARG_KIND).orEmpty()
             val slug = entry.arguments?.getString(Routes.ARG_SLUG).orEmpty()
-            val onBack = { navController.popBackStack(); Unit }
+            val onBack = { closeScreen(Routes.DETAIL) }
             // **プレイヤーの寿命はこの行き先に紐づく。** ここで remember しておけば、
             // 画面が破棄されるときに `WebView` も一緒に destroy される
             // （`rememberYouTubePlayerController` の `DisposableEffect`）。
@@ -132,7 +173,7 @@ fun HandballRecorderApp(navController: NavHostController = rememberNavController
             // サマリは詳細からしか開かないので、詳細は必ずスタックに載っている。
             val detailEntry = remember(entry) { navController.getBackStackEntry(Routes.DETAIL) }
             MatchSummaryScreen(
-                onBack = { navController.popBackStack(); Unit },
+                onBack = { closeScreen(Routes.SUMMARY) },
                 viewModel = viewModel(
                     viewModelStoreOwner = detailEntry,
                     factory = MatchDetailViewModel.factory(slug),

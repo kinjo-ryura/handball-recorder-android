@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.handplus.handballrecorder.Routes
+import com.handplus.handballrecorder.ui.common.EmptyGuide
+import com.handplus.handballrecorder.ui.common.LoadFailure
 import com.handplus.handballrecorder.ui.labels.DateLabel
 import com.handplus.handballrecorder.ui.labels.FeedErrorLabel
 import com.handplus.handballrecorder.ui.labels.FeedSubject
@@ -57,6 +58,7 @@ import java.time.Instant
 @Composable
 fun MatchListScreen(
     onOpen: (kind: String, slug: String) -> Unit,
+    bottomBar: @Composable () -> Unit,
     viewModel: MatchListViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -67,6 +69,7 @@ fun MatchListScreen(
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onOpen = onOpen,
+        bottomBar = bottomBar,
     )
 }
 
@@ -80,6 +83,7 @@ fun MatchListScreen(
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onOpen: (kind: String, slug: String) -> Unit,
+    bottomBar: @Composable () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -88,6 +92,7 @@ fun MatchListScreen(
                 actions = { AppMenu() },
             )
         },
+        bottomBar = bottomBar,
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             TabRow(selectedTabIndex = state.tab.ordinal) {
@@ -355,37 +360,17 @@ private fun LoadingList(message: String) {
     }
 }
 
-/**
- * 失敗表示。**文言 + 「再試行」だけを出す**（自動リトライはしない）。
- *
- * 例外の `message` / `detail` は出さない（toolkit ADR 0002 決定 5）。
- */
 @Composable
 private fun ErrorList(message: String, onRetry: () -> Unit) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
-        item {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(message, style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = onRetry) { Text("再試行") }
-            }
-        }
+        item { LoadFailure(message, onRetry) }
     }
 }
 
 @Composable
 private fun EmptyList(message: String) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
-        item {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(24.dp),
-            )
-        }
+        item { EmptyGuide(message) }
     }
 }
 
@@ -431,6 +416,7 @@ private fun MatchListPreview() {
             onRetry = {},
             onRefresh = {},
             onOpen = { _, _ -> },
+            bottomBar = {},
         )
     }
 }
