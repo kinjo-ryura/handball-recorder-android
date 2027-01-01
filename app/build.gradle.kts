@@ -30,9 +30,7 @@ android {
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
-    // nix が提供する SDK には build-tools が 1 つしか入っていないため明示する。
-    // 既定値（AGP のバンドル値）を要求されると read-only な nix store の SDK へ
-    // ダウンロードしようとして失敗する。
+    // 明示しないと AGP の既定の版を要求され、SDK に無ければ落としに行く。CI の build-tools と揃える。
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
@@ -165,11 +163,7 @@ androidComponents {
 
 dependencies {
     // ── コア ──
-    // 配布された .aar を app/libs/ に置いて参照する。**外部利用者とまったく同じ経路**で、
-    // Rust / Nix / NDK は要らない（handball-project#135）。入手方法は 2 通り:
-    //   - 外部利用者と同じ: GitHub Release から .aar をダウンロードして libs/ へ置く
-    //   - 手元でコアを直したとき: ./scripts/build_aar.sh の出力を libs/ へコピー
-    // どちらも手順は examples/android/README.md「ビルドと実行」。
+    // 配布された .aar を app/libs/ に置いて参照する（入れ方は README「ビルド」）。
     implementation(files("libs/handball-toolkit-0.11.0.aar"))
     // 上の .aar の SHA-256（handball-project#285）。CI は Release から落とした .aar をこれと照合する
     // （Release のアセットはタグと違って後から差し替えられるので、版だけでは真正性を担保できない。

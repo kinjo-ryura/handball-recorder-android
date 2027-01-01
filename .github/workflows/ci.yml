@@ -135,8 +135,6 @@ jobs:
             fi
           done
 
-      # 純関数へ切り出した部分（ClipProgression / FullscreenState / ScoreDiffChartGeometry /
-      # YouTubeBridge ほか）を JVM 上で固定する。2026-09-06 時点で 19 クラス 205 件。
       - name: 単体テスト
         run: ./gradlew :app:testDebugUnitTest --console=plain
 
