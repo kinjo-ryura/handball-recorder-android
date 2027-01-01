@@ -1,5 +1,6 @@
 package com.handplus.handballrecorder.db
 
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -31,6 +32,9 @@ data class PlayerRow(
     /** PlayerPhoto は storage への参照だけ。実ファイルの lifecycle はシェルの責務。 */
     val photoStorageKey: String?,
 )
+
+/** チームと所属選手の人数（[StoredQueries.observeTeamsWithPlayerCount] の結果。テーブルではない）。 */
+data class TeamWithPlayerCount(@Embedded val team: TeamRow, val playerCount: Int)
 
 @Entity(tableName = "match")
 data class MatchRow(

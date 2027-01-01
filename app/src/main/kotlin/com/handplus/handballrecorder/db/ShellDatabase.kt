@@ -7,8 +7,8 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [TeamRow::class, PlayerRow::class, MatchRow::class, FactRow::class],
+    // 配った後に形を変えるなら、上げて migration を足す（無いと、更新した端末でアプリが開けなくなる）。
     version = 1,
-    exportSchema = false,
 )
 abstract class ShellDatabase : RoomDatabase() {
     abstract fun dao(): ShellDao

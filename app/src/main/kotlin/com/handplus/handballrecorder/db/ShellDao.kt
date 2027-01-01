@@ -41,7 +41,7 @@ internal const val FACT_PERSISTENCE_ORDER = """
  * — 検証・参照整合判定・保存順序はすべてコア側（ADR 0005）。ここは素朴な CRUD だけ。
  */
 @Dao
-interface ShellDao {
+interface ShellDao : StoredQueries {
 
     // ── team / player ──
 
@@ -53,12 +53,6 @@ interface ShellDao {
 
     @Query("DELETE FROM team WHERE id = :teamId")
     suspend fun deleteTeam(teamId: String)
-
-    @Query("SELECT * FROM team WHERE id = :teamId")
-    suspend fun findTeam(teamId: String): TeamRow?
-
-    @Query("SELECT * FROM team ORDER BY name")
-    suspend fun allTeams(): List<TeamRow>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlayer(row: PlayerRow)

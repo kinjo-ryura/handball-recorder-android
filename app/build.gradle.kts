@@ -166,6 +166,11 @@ androidComponents {
     }
 }
 
+// DB の形を版ごとに残す（migration は前の版の形から書く）。
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     // ── コア ──
     // 配布された .aar を app/libs/ に置いて参照する（入れ方は README「ビルド」）。
@@ -236,7 +241,8 @@ tasks.withType<Test>().configureEach {
     // 消した画面の画像を残さない。
     doFirst { dir.deleteRecursively() }
     // テストが落ちるとここへ来ない。この印が無い画像は、落ちたテストの画面が欠けている。
-    doLast { dir.resolve("complete").createNewFile() }
+    // ScreenCatalogTest を外して回したときは、撮っていないので置き場も無い。
+    doLast { if (dir.isDirectory) dir.resolve("complete").createNewFile() }
 }
 
 /**

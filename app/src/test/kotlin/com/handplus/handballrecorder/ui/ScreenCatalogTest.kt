@@ -1,9 +1,14 @@
 package com.handplus.handballrecorder.ui
 
 import android.graphics.Bitmap
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -11,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import com.handplus.handballrecorder.data.FeedResult
+import com.handplus.handballrecorder.ui.common.Stored
 import com.handplus.handballrecorder.ui.detail.HighlightDetailContent
 import com.handplus.handballrecorder.ui.detail.HighlightDetailScreen
 import com.handplus.handballrecorder.ui.detail.HighlightDetailUiState
@@ -32,10 +38,15 @@ import com.handplus.handballrecorder.ui.list.MatchListScreen
 import com.handplus.handballrecorder.ui.list.MatchListUiState
 import com.handplus.handballrecorder.ui.playback.ClipProgression
 import com.handplus.handballrecorder.ui.playback.rememberClipPlaybackController
+import com.handplus.handballrecorder.ui.team.TeamDetail
+import com.handplus.handballrecorder.ui.team.TeamDetailScreen
+import com.handplus.handballrecorder.ui.team.TeamListItem
+import com.handplus.handballrecorder.ui.team.TeamListScreen
 import com.handplus.handballrecorder.ui.theme.HandballRecorderTheme
 import com.handplus.handballrecorder.ui.video.YouTubePlayerController
 import com.handplus.handballrecorder.ui.video.rememberYouTubePlayerController
 import io.github.kinjoryura.handballtoolkit.ControlFact
+import io.github.kinjoryura.handballtoolkit.CoreWriteException
 import io.github.kinjoryura.handballtoolkit.FactAnchor
 import io.github.kinjoryura.handballtoolkit.MatchClock
 import io.github.kinjoryura.handballtoolkit.MatchFact
@@ -54,6 +65,7 @@ import io.github.kinjoryura.handballtoolkit.ScoreProgressionPoint
 import io.github.kinjoryura.handballtoolkit.ScoreProgressionProjection
 import io.github.kinjoryura.handballtoolkit.StoppageKind
 import io.github.kinjoryura.handballtoolkit.StoppagePayload
+import io.github.kinjoryura.handballtoolkit.Team
 import io.github.kinjoryura.handballtoolkit.TeamSummaryLine
 import io.github.kinjoryura.handballtoolkit.VideoClock
 import io.github.kinjoryura.handballtoolkit.VideoProvider
@@ -160,6 +172,80 @@ class ScreenCatalogTest {
         shoot("highlight-detail")
     }
 
+    @Test
+    fun teamList() {
+        show { TeamList(Stored.Ready(TEAMS)) }
+        shoot("team-list")
+        compose.onNodeWithContentDescription("チームを作成").performClick()
+        shoot("team-create")
+    }
+
+    @Test
+    fun teamListEmpty() {
+        show { TeamList(Stored.Ready(emptyList())) }
+        shoot("team-list-empty")
+    }
+
+    @Test
+    fun teamListError() {
+        show { TeamList(Stored.Failed) }
+        shoot("team-list-error")
+    }
+
+    @Test
+    fun teamDetail() {
+        show { TeamDetail(ROSTER) }
+        shoot("team-detail")
+        compose.onNodeWithContentDescription("選手を登録").performClick()
+        shoot("player-create")
+    }
+
+    @Test
+    fun teamDetailEmpty() {
+        show { TeamDetail(emptyList()) }
+        shoot("team-detail-empty")
+    }
+
+    @Test
+    fun teamEditAndDelete() {
+        show { TeamDetail(ROSTER) }
+        compose.onNodeWithContentDescription("チームを編集").performClick()
+        shoot("team-edit")
+        compose.onNodeWithText("削除").performClick()
+        shoot("team-delete")
+        compose.onNodeWithText("削除").performClick()
+        shoot("team-delete-refused")
+    }
+
+    @Test
+    fun playerEditAndDelete() {
+        show { TeamDetail(ROSTER) }
+        compose.onNodeWithText("選手一").performClick()
+        shoot("player-edit")
+        compose.onNodeWithText("削除").performClick()
+        shoot("player-delete")
+    }
+
+    @Composable
+    private fun TeamList(teams: Stored<List<TeamListItem>>) = TeamListScreen(
+        teams = teams,
+        onRetry = {},
+        onOpen = {},
+        onCreate = {},
+        bottomBar = { HomeTabBar(HomeTab.TEAMS) {} },
+    )
+
+    @Composable
+    private fun TeamDetail(players: List<Player>) = TeamDetailScreen(
+        state = Stored.Ready(TeamDetail(Team(HOME, "A高校"), players)),
+        onRetry = {},
+        onBack = {},
+        onSaveTeam = {},
+        onDeleteTeam = { throw CoreWriteException.TeamInUse(2u) },
+        onSavePlayer = {},
+        onDeletePlayer = {},
+    )
+
     @Composable
     private fun MatchList(state: MatchListUiState) = MatchListScreen(
         state = state,
@@ -168,6 +254,7 @@ class ScreenCatalogTest {
         onRetry = {},
         onRefresh = {},
         onOpen = { _, _ -> },
+        bottomBar = { HomeTabBar(HomeTab.MATCHES) {} },
     )
 
     @Composable
@@ -182,7 +269,12 @@ class ScreenCatalogTest {
 
     private fun show(content: @Composable () -> Unit) {
         Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-            .setContent { HandballRecorderTheme(content = content) }
+            .setContent {
+                HandballRecorderTheme {
+                    // 押した跡の波紋は、撮る瞬間によって濃さが変わる。
+                    CompositionLocalProvider(LocalRippleConfiguration provides null, content = content)
+                }
+            }
     }
 
     private fun shoot(name: String) {
@@ -190,9 +282,31 @@ class ScreenCatalogTest {
         val file = File(checkNotNull(System.getProperty("screenCatalogDir")), "screen-$name.png")
         check(!file.exists()) { "$file を 2 回撮っている" }
         file.parentFile?.mkdirs()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(::prepareWindows)
+        compose.waitForIdle()
         // 開いているダイアログやメニューの窓も重ねて写る。
         val screen = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         file.outputStream().use { screen.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /**
+     * 窓を、端末と同じに写る状態にする。
+     *
+     * - 描き直させる。中身ができる前に描いたものが残り、真っ白に写ることがある
+     * - ダイアログを真ん中へ動かす。Robolectric は置く位置の指定（gravity）を見ずに、左上へ置く
+     */
+    private fun prepareWindows() {
+        val views = WindowInspector.getGlobalWindowViews()
+        val screen = views.first()
+        for (view in views) {
+            view.invalidate()
+            val params = view.layoutParams as WindowManager.LayoutParams
+            if (params.type != WindowManager.LayoutParams.TYPE_APPLICATION) continue
+            params.gravity = Gravity.TOP or Gravity.START
+            params.x = (screen.width - view.width) / 2
+            params.y = (screen.height - view.height) / 2
+            view.context.getSystemService(WindowManager::class.java).updateViewLayout(view, params)
+        }
     }
 
     private companion object {
@@ -218,6 +332,15 @@ class ScreenCatalogTest {
             Player(id(12), HOME, "選手二", 10),
             Player(id(21), AWAY, "選手三", 3),
             Player(id(22), AWAY, "とても長い名前の選手四", 99),
+        )
+
+        val ROSTER = PLAYERS.filter { it.teamId == HOME } + listOf(
+            Player(id(13), HOME, "とても長い名前の選手とても長い名前の選手", 99),
+            Player(id(14), HOME, "背番号の無い選手"),
+        )
+        val TEAMS = listOf(
+            TeamListItem(Team(HOME, "A高校"), 16),
+            TeamListItem(Team(AWAY, "とても長い名前のハンドボールクラブとても長い名前"), 0),
         )
 
         fun play(n: Long, seconds: Double, kind: PlayEventKind, player: Player?, title: String? = null) = resolved(

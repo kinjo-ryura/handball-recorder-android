@@ -1,0 +1,298 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "d7b5789970285d70c340d1dc98a880cb",
+    "entities": [
+      {
+        "tableName": "team",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "player",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `teamId` TEXT NOT NULL, `name` TEXT NOT NULL, `jerseyNumber` INTEGER, `photoStorageKey` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "teamId",
+            "columnName": "teamId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "jerseyNumber",
+            "columnName": "jerseyNumber",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "photoStorageKey",
+            "columnName": "photoStorageKey",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_player_teamId",
+            "unique": false,
+            "columnNames": [
+              "teamId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_player_teamId` ON `${TABLE_NAME}` (`teamId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "match",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT, `dateEpochSecond` INTEGER NOT NULL, `dateNano` INTEGER NOT NULL, `homeTeamId` TEXT NOT NULL, `awayTeamId` TEXT NOT NULL, `configurationKind` TEXT NOT NULL, `phaseDurationSeconds` REAL, `videoProvider` TEXT, `videoExternalId` TEXT, `benchedPlayerIds` TEXT NOT NULL, `outOfRosterPlayerIds` TEXT NOT NULL, `isHomeOnLeft` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dateEpochSecond",
+            "columnName": "dateEpochSecond",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateNano",
+            "columnName": "dateNano",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "homeTeamId",
+            "columnName": "homeTeamId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "awayTeamId",
+            "columnName": "awayTeamId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "configurationKind",
+            "columnName": "configurationKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phaseDurationSeconds",
+            "columnName": "phaseDurationSeconds",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "videoProvider",
+            "columnName": "videoProvider",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "videoExternalId",
+            "columnName": "videoExternalId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "benchedPlayerIds",
+            "columnName": "benchedPlayerIds",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outOfRosterPlayerIds",
+            "columnName": "outOfRosterPlayerIds",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isHomeOnLeft",
+            "columnName": "isHomeOnLeft",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "fact",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `matchId` TEXT NOT NULL, `recordedAtEpochSecond` INTEGER NOT NULL, `recordedAtNano` INTEGER NOT NULL, `payloadKind` TEXT NOT NULL, `startAnchorKind` TEXT NOT NULL, `startMatchSeconds` REAL, `startVideoSeconds` REAL, `endAnchorKind` TEXT, `endMatchSeconds` REAL, `endVideoSeconds` REAL, `playKind` TEXT, `teamId` TEXT, `playerId` TEXT, `relatedPlayerId` TEXT, `title` TEXT, `phaseKind` TEXT, `stoppageKind` TEXT, `note` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "matchId",
+            "columnName": "matchId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordedAtEpochSecond",
+            "columnName": "recordedAtEpochSecond",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordedAtNano",
+            "columnName": "recordedAtNano",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadKind",
+            "columnName": "payloadKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startAnchorKind",
+            "columnName": "startAnchorKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startMatchSeconds",
+            "columnName": "startMatchSeconds",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "startVideoSeconds",
+            "columnName": "startVideoSeconds",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "endAnchorKind",
+            "columnName": "endAnchorKind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "endMatchSeconds",
+            "columnName": "endMatchSeconds",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "endVideoSeconds",
+            "columnName": "endVideoSeconds",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "playKind",
+            "columnName": "playKind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "teamId",
+            "columnName": "teamId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "playerId",
+            "columnName": "playerId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "relatedPlayerId",
+            "columnName": "relatedPlayerId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "phaseKind",
+            "columnName": "phaseKind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "stoppageKind",
+            "columnName": "stoppageKind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_fact_matchId",
+            "unique": false,
+            "columnNames": [
+              "matchId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_fact_matchId` ON `${TABLE_NAME}` (`matchId`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd7b5789970285d70c340d1dc98a880cb')"
+    ]
+  }
+}

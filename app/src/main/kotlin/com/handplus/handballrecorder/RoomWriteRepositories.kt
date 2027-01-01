@@ -33,8 +33,8 @@ import io.github.kinjoryura.handballtoolkit.TeamWriteRepository
 //    - 例外を CoreWriteException.Repository へ写像する
 //
 //  さらにシェル所有だが別の場所にあるもの:
-//    - ID / 時刻の供給（コアは now() / UUID を持たない）→ MainActivity の stamp 生成
-//    - ユーザー向け文言（コアは構造化エラーのみ返す）→ MainActivity の describe()
+//    - ID / 時刻の供給（コアは now() / UUID を持たない）→ 各画面の ViewModel
+//    - ユーザー向け文言（コアは構造化エラーのみ返す）→ .aar の userMessage()（画面では ui/common/WriteState）
 //
 //  ADR 0005（write orchestration）/ ADR 0002（エラー体系）が正典。
 
